@@ -607,16 +607,18 @@ namespace
 #ifdef BOTW_COMPANION
     // The next Blood Moon and the fairies, beside the rupees and as them, in the header of every section (01/12, chosen
     // by the user over a card in the map's corner and over a small window): the moon and the play until it (h:mm, red
-    // when it is tonight); the fairy and how many, green while more can appear and faded when none will.
+    // when it is tonight); then the three fairies of the game's limit, lit the ones in the pouch, and "+1" and up for
+    // the ones above it (chosen over "3/3" and over a number with three segments).
     struct StatusItem
     {
         bool moon;
         std::string text;
         glm::vec3 color;
-        float fade; // of the icon
+        int fairies = 0;
     };
 
     constexpr float StatusScale = 0.46f, StatusGap = 14.0f;
+    constexpr float FairyStep = 15.0f, FairyMissing = 0.34f;
 
     float StatusIconSize(const StatusItem& item)
     {
@@ -625,7 +627,7 @@ namespace
 
     float StatusIconWidth(const StatusItem& item)
     {
-        return StatusIconSize(item) + (item.moon ? 6.0f : 2.0f);
+        return StatusIconSize(item) + (item.moon ? 6.0f : FairyStep * (CompanionStatus::FairyLimit - 1) + 2.0f);
     }
 
     std::vector<StatusItem> StatusItems()
@@ -637,11 +639,13 @@ namespace
         {
             char clock[16];
             std::snprintf(clock, sizeof(clock), "%d:%02d", s.moon.minutesOfPlay / 60, s.moon.minutesOfPlay % 60);
-            items.push_back({true, clock, tonight ? glm::vec3(1.0f, 0.45f, 0.40f) : TextColor, 1.0f});
+            items.push_back({true, clock, tonight ? glm::vec3(1.0f, 0.45f, 0.40f) : TextColor});
         }
         if (s.hasFairies)
-            items.push_back({false, std::to_string(s.fairies), s.fairiesStopped ? TextDim : Good,
-                             s.fairiesStopped ? 0.55f : 1.0f});
+        {
+            const int above = s.fairies - CompanionStatus::FairyLimit;
+            items.push_back({false, above > 0 ? "+" + std::to_string(above) : std::string(), TextColor, s.fairies});
+        }
         return items;
     }
 
@@ -660,7 +664,9 @@ namespace
         {
             const float size = StatusIconSize(item), top = 27.0f - size * 0.5f;
             if (!item.moon)
-                Icons::Item("Animal_Insect_F", x, top, size, glm::vec4(1.0f, 1.0f, 1.0f, item.fade));
+                for (int i = 0; i < CompanionStatus::FairyLimit; i++)
+                    Icons::Item("Animal_Insect_F", x + FairyStep * i, top, size,
+                                glm::vec4(1.0f, 1.0f, 1.0f, i < item.fairies ? 1.0f : FairyMissing));
             else if (Icons::HasUi("blood-moon"))
                 Icons::Ui("blood-moon", x, top, size);
             else // without the game's picture on the SD
@@ -685,14 +691,18 @@ namespace
         const char* const* tabIcons = companion ? companionIcons : compendiumIcons;
         const int tabCount = companion ? 5 : 4;
         const int activeTab = companion ? g_section : app.tab;
-        const float tabScale = 0.46f, tabBaseline = 36.0f, icon = 30.0f, iconGap = 5.0f, pad = 12.0f, tabGap = 4.0f;
+        const float tabScale = 0.46f, tabBaseline = 36.0f, icon = 30.0f, iconGap = 5.0f, tabGap = 4.0f;
+        float pad = 12.0f;
         const float cap = SwitchStyle::CapHeight(*g_font, tabScale);
         auto contentW = [&](int i) {
             return Width(tabs[i], tabScale) + (Icons::HasUi(tabIcons[i]) ? icon + iconGap : 0.0f);
         };
-        float tabsW = 0.0f;
-        for (int i = 0; i < tabCount; i++)
-            tabsW += contentW(i) + 2 * pad + tabGap;
+        auto tabsW = [&]() {
+            float w = 0.0f;
+            for (int i = 0; i < tabCount; i++)
+                w += contentW(i) + 2 * pad + tabGap;
+            return w;
+        };
         // On the right the rupees, then where the data comes from; the long form when there is room, else the date.
         const std::string rupees = app.plan ? Number(app.plan->rupees) : std::string();
         const float rupeesW = app.plan ? Width(rupees, 0.46f) + 40 : 0.0f;
@@ -713,12 +723,15 @@ namespace
         statusW = StatusWidth(status);
 #endif
         auto room = [&]() {
-            return ScreenW - (24 + (title.empty() ? 0.0f : Width(title, 0.62f) + 16) + tabsW + 12 + rupeesW + statusW + 16);
+            return ScreenW - ((companion ? 12 : 24) + (title.empty() ? 0.0f : Width(title, 0.62f) + 16) + tabsW() + 12 + rupeesW + statusW + 16);
         };
         if (!source.empty() && !title.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
             title = "Compendium";
         if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
             source = companion && g_section == 0 ? g_mapSourceBrief : SourceText(app, true, dot, hasDot);
+        // Only with many rupees and fairies: the tabs come closer before the source is left out.
+        if (companion && !source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
+            pad = 8.0f;
         if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
             source.clear();
         float x = 24;

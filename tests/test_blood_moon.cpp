@@ -46,16 +46,32 @@ int main()
         const BloodMoon::Estimate e = BloodMoon::Next(Make(665.919f, 305.372f));
         assert(e.status == Status::Counting);
         assert(e.hour == 20 && e.minute == 21);
-        // 1854.081 units to 2520, reached at (305.372 + 1854.081) mod 360 = 359.453: 0.547 to that midnight, then a
-        // day: 2215.081 units x 4 s = 8860.3 s = 147.7 min, rounded up.
-        assert(e.minutesOfPlay == 148);
+        // 1854.081 units to 2520 and 0.547 to that midnight, but the timer loses more than that to rounding on the
+        // way: the midnight after, and then a day.
+        assert(e.minutesOfPlay == 172);
     }
+
+    // Right after a Blood Moon (the timer and the time of day at 0): the rounding makes it 9 days, not 8.
+    {
+        const BloodMoon::Estimate e = BloodMoon::Next(Make(0.0f, 0.0f));
+        assert(e.status == Status::Counting && e.minutesOfPlay == 217); // 9 x 24 min and 2 s
+    }
+
+    // Time was skipped, so the threshold is far from a midnight: the rounding changes nothing (save of 24/11).
+    {
+        const BloodMoon::Estimate e = BloodMoon::Next(Make(839.48f, 322.16f));
+        assert(e.status == Status::Counting && e.minutesOfPlay == 147);
+    }
+
+    // Not a timer of the game.
+    assert(BloodMoon::Next(Make(-5000000.0f, 100.0f)).status == Status::Unknown);
+    assert(BloodMoon::Next(Make(5000000.0f, 100.0f)).status == Status::Counting);
 
     // Already over 7 days (the midnight has not come yet): to the next midnight, then a day.
     {
         const BloodMoon::Estimate e = BloodMoon::Next(Make(2600.0f, 180.0f)); // noon
         assert(e.status == Status::Counting && e.hour == 12 && e.minute == 0);
-        assert(e.minutesOfPlay == (180 + 360) * 4 / 60); // 36 min
+        assert(e.minutesOfPlay == 37); // (180 + 360) x 4 s = 36 min, and half a second of rounding
     }
 
     // Tonight: WM_BloodyDay set, no reserve counting: at the next midnight.

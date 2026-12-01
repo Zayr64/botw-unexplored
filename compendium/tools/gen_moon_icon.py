@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the companion's Blood Moon icon from a dump of the game (1.6.0): the full moon of its sky
+"""Makes the companion's Blood Moon icon from a dump of the game (1.9.0): the full moon of its sky
 (Model/Obj_Moon_A.Tex.sbfres), which the game keeps in grey, in red. The game's interface has no icon for it.
 
 It is the game's image, so it never goes into this repository: copy it to
