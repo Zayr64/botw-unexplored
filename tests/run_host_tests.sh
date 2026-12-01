@@ -49,7 +49,7 @@ fi
 /tmp/test_blood_moon
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -DBOTW_COMPANION -Isource tests/test_companion_settings.cpp source/CompanionSettings.cpp -o /tmp/test_companion_settings
 /tmp/test_companion_settings
-"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_chests.cpp source/ChestData.cpp source/ChestOwnedData.cpp -o /tmp/test_chests
+"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_chests.cpp source/ChestData.cpp source/ChestOwnedData.cpp source/ChestNotesData.cpp -o /tmp/test_chests
 /tmp/test_chests
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_shrine_chests.cpp source/ShrineChests.cpp source/ShrineChestData.cpp -o /tmp/test_shrine_chests
 /tmp/test_shrine_chests

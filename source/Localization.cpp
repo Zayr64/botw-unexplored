@@ -82,6 +82,9 @@ namespace
         "Opened", // Opened
         "Unlocks when its camp is cleared", // ChestEnemyCamp
         "Shows up during a side quest", // ChestSideQuest
+        "Not there yet: shows up later", // ChestLater
+        "Something nearby makes it appear", // ChestNearby
+        "Buried in the ground", // ChestBuried
         "Breakable walls", // Walls
         "Breakable wall", // BreakableWall
         "Broken", // Broken

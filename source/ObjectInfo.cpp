@@ -169,8 +169,20 @@ void ObjectInfo::Render()
     {
         if (m_Chest->flags & Data::ChestEnemyCamp)
             top = Ui::Paragraph(top, Localization::Get(Text::ChestEnemyCamp), 0.36f, Ui::Colors::TextDim);
-        else if (m_Chest->flags & Data::ChestSideQuest)
-            top = Ui::Paragraph(top, Localization::Get(Text::ChestSideQuest), 0.36f, Ui::Colors::TextDim);
+        // zayr38: what keeps the chest from being simply there, until it is done (opened, or its item had). One that
+        // comes later says so only until the save tells it is there.
+        const Data::ChestNote* note = found ? nullptr : Data::FindChestNote(m_Chest->hash);
+        if (note != nullptr)
+        {
+            if ((note->kinds & Data::ChestNoteLater) && !SavefileIO::IsProgressFlagSet(note->flag))
+                top = Ui::Paragraph(top, Localization::Get(m_Chest->flags & Data::ChestSideQuest ? Text::ChestSideQuest
+                                                                                                 : Text::ChestLater),
+                                    0.36f, Ui::Colors::TextDim);
+            if (note->kinds & Data::ChestNoteNearby)
+                top = Ui::Paragraph(top, Localization::Get(Text::ChestNearby), 0.36f, Ui::Colors::TextDim);
+            if (note->kinds & Data::ChestNoteBuried)
+                top = Ui::Paragraph(top, Localization::Get(Text::ChestBuried), 0.36f, Ui::Colors::TextDim);
+        }
     }
 
     Ui::Coordinates(m_MapPosition);

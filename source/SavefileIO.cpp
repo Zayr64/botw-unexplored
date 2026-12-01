@@ -778,11 +778,15 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
     const std::array<uint32_t, 3>& balladFlags = GetBalladStartedFlags();
     const std::vector<uint32_t>& progressFlags = Progress::TrackedFlags();
     const std::vector<uint32_t>& questFlags = QuestMap::Flags(); // the steps and markers of quests.txt too
-    static const std::vector<uint32_t> chestItemFlags = []() // and whether the items of the armor chests are had
+    // and whether the items of the armor chests are had, and what makes the special chests that come later
+    static const std::vector<uint32_t> chestFlags = []()
     {
         std::vector<uint32_t> flags;
         for (int i = 0; i < Data::ChestItemOwnFlagsCount; ++i)
             flags.push_back(Data::ChestItemOwnFlags[i].hash);
+        for (int i = 0; i < Data::ChestNotesCount; ++i)
+            if (Data::ChestNotes[i].flag != 0)
+                flags.push_back(Data::ChestNotes[i].flag);
         std::sort(flags.begin(), flags.end());
         return flags;
     }();
@@ -808,7 +812,7 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
                 parsedState.balladStarted = true;
             if (std::binary_search(progressFlags.begin(), progressFlags.end(), hashValue) ||
                 std::binary_search(questFlags.begin(), questFlags.end(), hashValue) ||
-                std::binary_search(chestItemFlags.begin(), chestItemFlags.end(), hashValue))
+                std::binary_search(chestFlags.begin(), chestFlags.end(), hashValue))
                 parsedState.progressFlags.push_back(hashValue);
         }
 
