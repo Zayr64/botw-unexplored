@@ -4,6 +4,7 @@
 #include "Graphics/ShapeBatch.h"
 #include "Localization.h"
 #include "Legend.h"
+#include "Lynels.h"
 #include "Map.h"
 #include "ObjectModel.h"
 #include "SavefileIO.h"
@@ -27,10 +28,12 @@ void ObjectInfo::SetObject(Data::ObjectType type, uint32_t completionHash, const
 
     delete m_Icon;
     m_Icon = nullptr;
-    // A chest shows the icon of its group; a quest in progress, the icon of those
+    // A chest shows the icon of its group (that of an enemy camp, when picked as a camp, the camp's); a quest in
+    // progress, the icon of those
     const bool questActive = quest != nullptr &&
         QuestMap::CurrentStep(*quest, [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); }) >= 0;
-    const char* iconPath = chest != nullptr ? Data::IconOf(Data::GroupOf(chest->contents))
+    const char* iconPath = chest != nullptr && type == Data::ObjectType::SpecialChest
+                               ? Data::IconOf(Data::GroupOf(chest->contents))
                            : questActive    ? "romfs:/questactive.png"
                                             : ObjectModel::GetMetadata(type).iconPath;
     if (iconPath[0] != '\0')
@@ -59,7 +62,7 @@ void ObjectInfo::Render()
     const bool isShrine = m_Type == Data::ObjectType::Shrine || m_Type == Data::ObjectType::DLCShrine;
 
     Ui::PanelBackground();
-    // The title of a chest is its group, as in the legend; that of a quest, its kind
+    // The title of a chest is its group, which the legend shows as one category; that of a quest, its kind
     const std::string questTitle = m_Quest == nullptr ? std::string()
         : Localization::Get(m_Quest->main ? Text::MainQuestTitle
                             : m_Quest->shrine ? Text::ShrineQuestTitle : Text::SideQuestTitle) +
@@ -67,7 +70,7 @@ void ObjectInfo::Render()
     const auto isSet = [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); };
     const int questStep = m_Quest != nullptr ? QuestMap::CurrentStep(*m_Quest, isSet) : -1;
     const std::string& title = m_Quest != nullptr ? questTitle
-        : m_Chest != nullptr
+        : m_Type == Data::ObjectType::SpecialChest && m_Chest != nullptr
         ? Localization::Get(static_cast<Text>(static_cast<int>(Text::ArmorChests) +
                                               static_cast<int>(Data::GroupOf(m_Chest->contents))))
         : Localization::GetObjectTypeName(m_Type);
@@ -77,10 +80,17 @@ void ObjectInfo::Render()
     // That of a Hinox or a Talus is its type (zayr39).
     const Data::BossType boss = m_Type == Data::ObjectType::Hinox || m_Type == Data::ObjectType::Talus
         ? Data::FindBossType(m_CompletionHash) : Data::BossType::Count;
+    // So is a Lynel's. In Master Mode the types are one above, with exceptions: not shown there.
+    const Data::Lynel* lynel = m_Type == Data::ObjectType::Lynel && !Map::m_LoadMasterMode
+        ? Data::FindLynel(m_CompletionHash) : nullptr;
     const std::string name = m_Chest != nullptr && m_Chest->item < Data::ChestItemNamesCount
         ? std::string(Data::ChestItemNames[m_Chest->item])
         : boss != Data::BossType::Count
-        ? Localization::Get(static_cast<Text>(static_cast<int>(Text::RedHinox) + static_cast<int>(boss))) : m_Name;
+        ? Localization::Get(static_cast<Text>(static_cast<int>(Text::RedHinox) + static_cast<int>(boss)))
+        : lynel != nullptr
+        ? Localization::Get(static_cast<Text>(
+              static_cast<int>(Text::RedLynel) +
+              static_cast<int>(Data::LynelTypeAt(*lynel, SavefileIO::CurrentState.enemyLevel)))) : m_Name;
     if (!name.empty())
         top = Ui::Paragraph(top, name, 0.50f, Ui::Colors::Gold) - 6.0f;
 
@@ -147,7 +157,7 @@ void ObjectInfo::Render()
         // zayr39: the map only shows what is missing, so a card does not say that it is (asked by the user); only that
         // it was done meanwhile. The shrines and the quests above have more than one state to tell.
         // Not opened, but its item is had already (an armor-group chest): nothing left in it
-        const bool had = m_Chest != nullptr && !SavefileIO::IsChestOpened(m_Chest->hash) &&
+        const bool had = m_Type == Data::ObjectType::SpecialChest && !SavefileIO::IsChestOpened(m_Chest->hash) &&
                          Data::GroupOf(m_Chest->contents) == Data::ChestGroup::Armor &&
                          SavefileIO::HasChestItem(m_Chest->item);
         const Text done = had                                           ? Text::ChestItemHad

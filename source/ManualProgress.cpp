@@ -12,13 +12,15 @@ namespace
     const char* Header = "BOTW_UNEXPLORED_MANUAL_PROGRESS";
     // Version 1 holds marks on the object types up to Molduga. A release from before the chests calls a file
     // with a mark on a chest invalid, so such a file is written as version 2, which it leaves untouched; and
-    // one from before the walls does the same to version 3. The file is written with the lowest version that
-    // holds its marks, so that the releases that understand all of them keep reading it.
-    const int Version = 3;
+    // one from before the walls does the same to version 3, and one from before the enemy camps to version 4.
+    // The file is written with the lowest version that holds its marks, so that the releases that understand
+    // all of them keep reading it.
+    const int Version = 4;
     const int BaseVersion = 1;
 
     int VersionOf(Data::ObjectType type)
     {
+        if (type >= Data::ObjectType::EnemyCamp) return 4;
         if (type >= Data::ObjectType::BreakableWall) return 3;
         if (type >= Data::ObjectType::Chest) return 2;
         return BaseVersion;

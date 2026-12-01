@@ -72,8 +72,16 @@ int main()
     ManualProgress::Clear();
     assert(ManualProgress::Load(withWall) == ManualProgress::LoadResult::Current);
     assert(ManualProgress::IsMarkedFound(normal, Data::ObjectType::BreakableWall, 700));
-    std::stringstream four("BOTW_UNEXPLORED_MANUAL_PROGRESS\n4\n");
-    assert(ManualProgress::Load(four) == ManualProgress::LoadResult::FutureVersion);
+    // And one on an enemy camp, version 4.
+    assert(ManualProgress::MarkFound(normal, Data::ObjectType::EnemyCamp, 900));
+    std::stringstream withCamp;
+    assert(ManualProgress::Save(withCamp));
+    assert(withCamp.str() == "BOTW_UNEXPLORED_MANUAL_PROGRESS\n4\n1 2 0 6 100\n1 2 0 9 700\n1 2 0 13 900\n");
+    ManualProgress::Clear();
+    assert(ManualProgress::Load(withCamp) == ManualProgress::LoadResult::Current);
+    assert(ManualProgress::IsMarkedFound(normal, Data::ObjectType::EnemyCamp, 900));
+    std::stringstream five("BOTW_UNEXPLORED_MANUAL_PROGRESS\n5\n");
+    assert(ManualProgress::Load(five) == ManualProgress::LoadResult::FutureVersion);
     std::stringstream reload(base.str());
     assert(ManualProgress::Load(reload) == ManualProgress::LoadResult::Current && ManualProgress::CanPersist());
     std::stringstream zero("BOTW_UNEXPLORED_MANUAL_PROGRESS\n0\n");

@@ -764,6 +764,8 @@ const std::unordered_multimap<uint32_t, TrackedFlag>& GetTrackedFlags()
         addSpecial(Data::MaterialChests, Data::MaterialChestsCount);
         for (int i = 0; i < Data::WallsCount; ++i)
             result.insert({Data::Walls[i].hash, {Data::ObjectType::BreakableWall, const_cast<Data::Wall*>(&Data::Walls[i])}});
+        for (int i = 0; i < Data::LynelsCount; ++i)
+            result.insert({Data::Lynels[i].hash, {Data::ObjectType::Lynel, const_cast<Data::Lynel*>(&Data::Lynels[i])}});
         return result;
     }();
     return table;
@@ -778,8 +780,9 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
     const std::array<uint32_t, 3>& balladFlags = GetBalladStartedFlags();
     const std::vector<uint32_t>& progressFlags = Progress::TrackedFlags();
     const std::vector<uint32_t>& questFlags = QuestMap::Flags(); // the steps and markers of quests.txt too
-    // and whether the items of the armor chests are had, and what makes the special chests that come later
-    static const std::vector<uint32_t> chestFlags = []()
+    // and whether the items of the armor chests are had, what makes the special chests that come later, and what
+    // makes or removes the Lynels that are not always there
+    static const std::vector<uint32_t> objectFlags = []()
     {
         std::vector<uint32_t> flags;
         for (int i = 0; i < Data::ChestItemOwnFlagsCount; ++i)
@@ -787,15 +790,31 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
         for (int i = 0; i < Data::ChestNotesCount; ++i)
             if (Data::ChestNotes[i].flag != 0)
                 flags.push_back(Data::ChestNotes[i].flag);
+        for (int i = 0; i < Data::LynelsCount; ++i)
+            for (uint32_t flag : {Data::Lynels[i].from, Data::Lynels[i].until})
+                if (flag != 0)
+                    flags.push_back(flag);
         std::sort(flags.begin(), flags.end());
         return flags;
     }();
+    // The kill counters that make the world's level, and where each is in the table
+    static const std::unordered_map<uint32_t, int> killCounters = []()
+    {
+        std::unordered_map<uint32_t, int> result;
+        for (int i = 0; i < Data::KillPointsCount; ++i)
+            result[Data::KillPointsTable[i].flag] = i;
+        return result;
+    }();
+    std::vector<int32_t> kills(Data::KillPointsCount, 0);
     for (const SaveParser::Record& record : bufferState.records)
     {
         const uint32_t hashValue = record.hash;
         // A value other than 0 means found, discovered, visited or defeated.
         const bool set = record.value != 0;
         BloodMoon::Take(hashValue, record.value, parsedState.bloodMoon);
+        const auto counter = killCounters.find(hashValue);
+        if (counter != killCounters.end())
+            kills[counter->second] = static_cast<int32_t>(record.value);
 
         const auto shrineFlag = shrineFlags.find(hashValue);
         if (shrineFlag != shrineFlags.end() && set)
@@ -812,7 +831,7 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
                 parsedState.balladStarted = true;
             if (std::binary_search(progressFlags.begin(), progressFlags.end(), hashValue) ||
                 std::binary_search(questFlags.begin(), questFlags.end(), hashValue) ||
-                std::binary_search(chestFlags.begin(), chestFlags.end(), hashValue))
+                std::binary_search(objectFlags.begin(), objectFlags.end(), hashValue))
                 parsedState.progressFlags.push_back(hashValue);
         }
 
@@ -857,6 +876,10 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
                 if (set)
                     parsedState.brokenWalls.push_back(hashValue);
                 break;
+            case Data::ObjectType::Lynel:
+                if (set)
+                    parsedState.defeatedLynels.push_back(hashValue);
+                break;
             default:
                 break;
             }
@@ -865,6 +888,12 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
 
     std::sort(parsedState.openedChests.begin(), parsedState.openedChests.end());
     std::sort(parsedState.brokenWalls.begin(), parsedState.brokenWalls.end());
+    std::sort(parsedState.defeatedLynels.begin(), parsedState.defeatedLynels.end());
+    float points = 0.0f; // summed as the game does, in its order
+    for (int i = 0; i < Data::KillPointsCount; ++i)
+        if (kills[i] > 0)
+            points += Data::KillPointsTable[i].points * static_cast<float>(kills[i]);
+    parsedState.enemyLevel = points * Data::EnemyLevelPerPoint;
     std::sort(parsedState.progressFlags.begin(), parsedState.progressFlags.end());
     std::sort(parsedState.openedShrineChests.begin(), parsedState.openedShrineChests.end());
     std::sort(parsedState.doneLocationStates.begin(), parsedState.doneLocationStates.end());
@@ -1227,6 +1256,11 @@ bool SavefileIO::IsShrineCleared(uint32_t locationHash)
 {
     const std::vector<uint32_t>& cleared = CurrentState.clearedShrines;
     return std::find(cleared.begin(), cleared.end(), locationHash) != cleared.end();
+}
+
+bool SavefileIO::IsLynelDefeated(uint32_t flagHash)
+{
+    return std::binary_search(CurrentState.defeatedLynels.begin(), CurrentState.defeatedLynels.end(), flagHash);
 }
 
 bool SavefileIO::IsChestOpened(uint32_t flagHash)

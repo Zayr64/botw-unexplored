@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 APP_TITLE	:=	BotW Unexplored
 APP_AUTHOR	:=	BigBear
-APP_VERSION :=  2.2.11-zayr39
+APP_VERSION :=  2.2.11-zayr40
 
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build

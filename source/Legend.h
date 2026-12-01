@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,14 +20,14 @@ public:
     static constexpr ButtonTypes Taluses = ButtonTypes::Taluses;
     static constexpr ButtonTypes Moldugas = ButtonTypes::Moldugas;
     static constexpr ButtonTypes Locations = ButtonTypes::Locations;
-    static constexpr ButtonTypes ArmorChests = ButtonTypes::ArmorChests;
-    static constexpr ButtonTypes WeaponChests = ButtonTypes::WeaponChests;
-    static constexpr ButtonTypes MaterialChests = ButtonTypes::MaterialChests;
+    static constexpr ButtonTypes RareChests = ButtonTypes::RareChests;
     static constexpr ButtonTypes Walls = ButtonTypes::Walls;
     static constexpr ButtonTypes Quests = ButtonTypes::Quests;
     static constexpr ButtonTypes Towers = ButtonTypes::Towers;
     static constexpr ButtonTypes GreatFairies = ButtonTypes::GreatFairies;
     static constexpr ButtonTypes HeroPath = ButtonTypes::HeroPath;
+    static constexpr ButtonTypes EnemyCamps = ButtonTypes::EnemyCamps;
+    static constexpr ButtonTypes Lynels = ButtonTypes::Lynels;
 
 public:
     // Position is the top-left corner
@@ -44,6 +45,7 @@ public:
 
 public:
     TexturedQuad m_Icon;
+    std::vector<std::unique_ptr<TexturedQuad>> m_MoreIcons; // after the first, for a category with more than one
 
     bool m_IsSelected = false;
     bool m_IsToggled = false;

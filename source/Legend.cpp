@@ -26,16 +26,17 @@ namespace
 
     // zayr28: the categories in two columns of seven in the panel's width, in this order. The first column what the
     // map completion asks for (Korok seeds, shrines, locations) and the world's places, the Hero's Path last; the
-    // second the loot (the three chest groups, the walls that hide more) and then the mini-bosses, looked up less
+    // second the loot (the chests, the camps, the walls that hide more) and then the mini-bosses, looked up less
     // (zayr29, chosen by the user over the mini-bosses first and over the towers first). Up and down go through them
-    // in this order.
+    // in this order. zayr40: the three chest groups are one category, which leaves room for the enemy camps and the
+    // Lynels (the user's idea, over shorter cells, no map completion and one category of mini-bosses).
     constexpr int Columns = 2;
     constexpr int RowsPerColumn = 7;
     const IconButton::ButtonTypes DisplayOrder[] = {
         IconButton::Koroks, IconButton::Shrines, IconButton::Locations, IconButton::Towers, IconButton::GreatFairies,
         IconButton::Quests, IconButton::HeroPath,
-        IconButton::ArmorChests, IconButton::WeaponChests, IconButton::MaterialChests, IconButton::Walls,
-        IconButton::Hinoxes, IconButton::Taluses, IconButton::Moldugas
+        IconButton::RareChests, IconButton::EnemyCamps, IconButton::Walls,
+        IconButton::Hinoxes, IconButton::Taluses, IconButton::Moldugas, IconButton::Lynels
     };
     static_assert(sizeof(DisplayOrder) / sizeof(DisplayOrder[0]) == LegendCategories::ButtonCount,
                   "Every legend category has a place in the columns");
@@ -77,6 +78,11 @@ namespace
 
     constexpr float RowRadius = 8.0f;
 
+    // The icons of a category with more than one: how big, against one alone, and from one to the next, each over
+    // part of the one before (chosen by the user over smaller ones side by side and over a single chest)
+    constexpr float MoreIconsSize = 0.92f;
+    constexpr float MoreIconsStep = 12.0f;
+
     // zayr30: the cells as the Switch's own menus draw them. Neutral tiles, darker when the category is off; the one
     // selected in a pulsing cyan frame, a gap away, as on the HOME menu; whether the category shows, by a toggle as in
     // System Settings (chosen by the user over a check as when picking in the Album, and over the blue cells of zayr28).
@@ -86,21 +92,21 @@ namespace
     {
         switch (type)
         {
-        case IconButton::ArmorChests: return Localization::Text::ArmorChests;
-        case IconButton::WeaponChests: return Localization::Text::WeaponChests;
-        case IconButton::MaterialChests: return Localization::Text::MaterialChests;
+        case IconButton::RareChests: return Localization::Text::RareChests;
         case IconButton::Walls: return Localization::Text::Walls;
         case IconButton::HeroPath: return Localization::Text::HeroPath;
         case IconButton::Quests: return Localization::Text::Quests;
         case IconButton::Towers: return Localization::Text::Towers;
         case IconButton::GreatFairies: return Localization::Text::GreatFairies;
+        case IconButton::EnemyCamps: return Localization::Text::EnemyCamps;
+        case IconButton::Lynels: return Localization::Text::Lynels;
         default:
             // Koroks to Locations, in the order of the categories (as in Localization::Text)
             return static_cast<Localization::Text>(static_cast<int>(Localization::Text::Koroks) + static_cast<int>(type));
         }
     }
 
-    // Opened and existing chests of one of the groups (those of the other mode or of the DLC do not count).
+    // Opened and existing chests of one of the groups, or Lynels (those not in this game do not count).
     template <typename T>
     void CountChests(const MapObject<T>* chests, int count, int& found, int& total)
     {
@@ -328,14 +334,22 @@ IconButton::IconButton(ButtonTypes type, glm::vec2 position, float width, float 
     case Taluses: iconPath = "romfs:/talus.png"; break;
     case Moldugas: iconPath = "romfs:/molduga.png"; break;
     case Locations: iconPath = "romfs:/location.png"; break;
-    case ArmorChests: iconPath = Data::IconOf(Data::ChestGroup::Armor); break;
-    case WeaponChests: iconPath = Data::IconOf(Data::ChestGroup::Weapon); break;
-    case MaterialChests: iconPath = Data::IconOf(Data::ChestGroup::Material); break;
+    case RareChests:
+        // The icons of the three groups, as on the map
+        iconPath = Data::IconOf(Data::ChestGroup::Armor);
+        for (Data::ChestGroup group : {Data::ChestGroup::Weapon, Data::ChestGroup::Material})
+        {
+            m_MoreIcons.emplace_back(new TexturedQuad());
+            m_MoreIcons.back()->Create(Data::IconOf(group));
+        }
+        break;
     case Walls: iconPath = "romfs:/wall.png"; break;
     case HeroPath: iconPath = "romfs:/heropath.png"; break;
     case Quests: iconPath = "romfs:/quest.png"; break;
     case Towers: iconPath = "romfs:/tower.png"; break;
     case GreatFairies: iconPath = "romfs:/fairy.png"; break;
+    case EnemyCamps: iconPath = "romfs:/camp.png"; break;
+    case Lynels: iconPath = "romfs:/lynel.png"; break;
     default: break;
     }
 
@@ -350,7 +364,21 @@ IconButton::IconButton(ButtonTypes type, glm::vec2 position, float width, float 
         if (m_Icon.m_Texture && m_Icon.m_Texture->m_Height > 0)
             m_Icon.m_Scale = 24.0f / static_cast<float>(m_Icon.m_Texture->m_Height);
         m_Icon.m_Position = glm::vec2(position.x + 22.0f, position.y - 19.0f);
+        if (!m_MoreIcons.empty())
+        {
+            // A little smaller, starting nearer the edge
+            m_Icon.m_Scale *= MoreIconsSize;
+            m_Icon.m_Position.x = position.x + 19.0f;
+        }
+        for (size_t i = 0; i < m_MoreIcons.size(); ++i)
+        {
+            TexturedQuad& icon = *m_MoreIcons[i];
+            icon.m_Scale = m_Icon.m_Scale;
+            icon.m_Position = m_Icon.m_Position + glm::vec2(MoreIconsStep * static_cast<float>(i + 1), 0.0f);
+        }
     }
+    for (const std::unique_ptr<TexturedQuad>& icon : m_MoreIcons)
+        icon->m_ProjectionMatrix = Ui::Projection();
     m_Icon.m_ProjectionMatrix = Ui::Projection();
 }
 
@@ -385,14 +413,16 @@ void IconButton::Count(int& found, int& total) const
     case Locations:
         for (int i = 0; i < Data::LocationsCount; ++i) add(Map::m_Locations[i].m_Found);
         break;
-    case ArmorChests:
+    case RareChests:
         CountChests(Map::m_ArmorChests, Data::ArmorChestsCount, found, total);
-        break;
-    case WeaponChests:
         CountChests(Map::m_WeaponChests, Data::WeaponChestsCount, found, total);
-        break;
-    case MaterialChests:
         CountChests(Map::m_MaterialChests, Data::MaterialChestsCount, found, total);
+        break;
+    case EnemyCamps:
+        CountChests(Map::m_Camps, static_cast<int>(Map::m_CampChests.size()), found, total);
+        break;
+    case Lynels:
+        CountChests(Map::m_Lynels, Data::LynelsCount, found, total);
         break;
     case Walls:
         for (int i = 0; i < Data::WallsCount; ++i) add(Map::m_Walls[i].m_Found);
@@ -467,6 +497,11 @@ void IconButton::DrawIcon()
     // A category that is off looks faded
     m_Icon.m_Tint = glm::vec4(1.0f, 1.0f, 1.0f, m_IsToggled ? 1.0f : 0.4f);
     m_Icon.Render();
+    for (const std::unique_ptr<TexturedQuad>& icon : m_MoreIcons)
+    {
+        icon->m_Tint = m_Icon.m_Tint;
+        icon->Render();
+    }
 }
 
 void IconButton::DrawText()
@@ -491,7 +526,8 @@ void IconButton::DrawText()
         value = SavefileIO::GetHeroPath().segments.empty() ? std::string("-") : std::string(text);
     }
     if (m_Compact)
-        Ui::Text(value, glm::vec2(m_Position.x + 40.0f, m_Position.y - 26.0f), 0.38f, color); // the toggle is on the right
+        Ui::Text(value, glm::vec2(m_Position.x + 40.0f + (MoreIconsStep - 3.0f) * static_cast<float>(m_MoreIcons.size()),
+                                  m_Position.y - 26.0f), 0.38f, color); // the toggle is on the right
     else
         Ui::Text(value, glm::vec2(m_Position.x + m_Width - 14.0f, baseline), 0.40f, color, ALIGN_RIGHT);
 }

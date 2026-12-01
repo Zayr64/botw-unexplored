@@ -11,8 +11,7 @@ namespace ObjectModel
 {
     constexpr size_t ObjectTypeCount = static_cast<size_t>(Data::ObjectType::Count);
 
-    // For a type with no legend category of its own: the locations and the ordinary chests, which the map does
-    // not show, and the special chests, whose category is that of their group.
+    // For a type with no legend category: the ordinary chests, which the map does not show.
     constexpr int NoLegendButton = -1;
 
     struct TypeMetadata

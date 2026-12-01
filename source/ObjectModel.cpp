@@ -12,11 +12,13 @@ namespace
         {"romfs:/talus.png", false, static_cast<int>(LegendCategories::ButtonTypes::Taluses)},
         {"romfs:/molduga.png", false, static_cast<int>(LegendCategories::ButtonTypes::Moldugas)},
         {"", false, ObjectModel::NoLegendButton},
-        {"romfs:/chestarmor.png", false, ObjectModel::NoLegendButton},
+        {"romfs:/chestarmor.png", false, static_cast<int>(LegendCategories::ButtonTypes::RareChests)},
         {"romfs:/wall.png", false, static_cast<int>(LegendCategories::ButtonTypes::Walls)},
         {"romfs:/quest.png", false, static_cast<int>(LegendCategories::ButtonTypes::Quests)},
         {"romfs:/tower.png", true, static_cast<int>(LegendCategories::ButtonTypes::Towers)},
-        {"romfs:/fairy.png", true, static_cast<int>(LegendCategories::ButtonTypes::GreatFairies)}
+        {"romfs:/fairy.png", true, static_cast<int>(LegendCategories::ButtonTypes::GreatFairies)},
+        {"romfs:/camp.png", false, static_cast<int>(LegendCategories::ButtonTypes::EnemyCamps)},
+        {"romfs:/lynel.png", false, static_cast<int>(LegendCategories::ButtonTypes::Lynels)}
     }};
     static_assert(metadata.size() == static_cast<size_t>(Data::ObjectType::Count), "Object metadata must cover every type");
 }

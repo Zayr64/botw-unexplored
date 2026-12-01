@@ -15,6 +15,7 @@
 
 #include "Chests.h"
 #include "Data.h"
+#include "Lynels.h"
 #include "Walls.h"
 #include "LocationState.h"
 #include "QuestMap.h"
@@ -111,6 +112,9 @@ namespace Map
     extern MapObject<Data::WeaponChestIcon>* m_WeaponChests;     // one per entry of Data::WeaponChests
     extern MapObject<Data::MaterialChestIcon>* m_MaterialChests; // one per entry of Data::MaterialChests
     extern MapObject<Data::WallIcon>* m_Walls;                 // one per entry of Data::Walls
+    extern MapObject<Data::CampIcon>* m_Camps;                 // one per entry of m_CampChests
+    extern std::vector<const Data::Chest*> m_CampChests;       // the chests of the enemy camps, of the four tables
+    extern MapObject<Data::LynelIcon>* m_Lynels;               // one per entry of Data::Lynels
     // One per entry of QuestMap::Entries() in each: the quests that can be taken now, and those that wait for
     // something first (each quest shows in one of the two).
     extern MapObject<Data::QuestIcon>* m_Quests;

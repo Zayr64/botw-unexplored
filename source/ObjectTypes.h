@@ -17,6 +17,8 @@ namespace Data
         Quest,         // where a side or shrine quest is taken (QuestMap.h)
         Tower,         // a tower not activated yet (LocationState.h)
         GreatFairy,    // a fountain whose Great Fairy sleeps
+        EnemyCamp,     // the chest of an enemy camp
+        Lynel,         // not defeated since the last Blood Moon
         Count
     };
 }

@@ -72,6 +72,7 @@ namespace
         "Armor & key items", // ArmorChests
         "Rare weapons", // WeaponChests
         "Rare materials", // MaterialChests
+        "Rare chests", // RareChests
         "Treasure chest", // TreasureChest
         "Special chest", // SpecialChest
         "Opened", // Opened
@@ -97,6 +98,14 @@ namespace
         "Igneo", // IgneoTalus
         "Frost", // FrostTalus
         "Only at night", // OnlyAtNight
+        "Enemy camps", // EnemyCamps
+        "Enemy camp", // EnemyCamp
+        "Lynels", // Lynels
+        "Lynel", // Lynel
+        "Red-Maned", // RedLynel
+        "Blue-Maned", // BlueLynel
+        "White-Maned", // WhiteLynel
+        "Silver", // SilverLynel
         "Breakable walls", // Walls
         "Breakable wall", // BreakableWall
         "Broken", // Broken
@@ -148,7 +157,7 @@ const std::string& Localization::GetObjectTypeName(Data::ObjectType objectType)
     const std::array<Text, static_cast<size_t>(Data::ObjectType::Count)> names = {{
         Text::Korok, Text::Shrine, Text::DLCShrine, Text::Location,
         Text::Hinox, Text::StoneTalus, Text::Molduga, Text::TreasureChest, Text::SpecialChest,
-        Text::BreakableWall, Text::Quest, Text::Tower, Text::GreatFairy
+        Text::BreakableWall, Text::Quest, Text::Tower, Text::GreatFairy, Text::EnemyCamp, Text::Lynel
     }};
     static_assert(names.size() == static_cast<size_t>(Data::ObjectType::Count), "Singular names must match ObjectType");
     const int index = static_cast<int>(objectType);

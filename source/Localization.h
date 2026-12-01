@@ -76,6 +76,7 @@ namespace Localization
         ArmorChests, // the three groups of special chests, in the order of Data::ChestGroup
         WeaponChests,
         MaterialChests,
+        RareChests, // the three together, in the legend
         TreasureChest,
         SpecialChest,
         Opened,
@@ -101,6 +102,14 @@ namespace Localization
         IgneoTalus,
         FrostTalus,
         OnlyAtNight,
+        EnemyCamps,
+        EnemyCamp,
+        Lynels,
+        Lynel,
+        RedLynel, // in the order of Data::LynelType
+        BlueLynel,
+        WhiteLynel,
+        SilverLynel,
         Walls,
         BreakableWall,
         Broken,

@@ -1,5 +1,6 @@
 #include "Settings.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
@@ -66,10 +67,15 @@ namespace
         size_t read = SettingsIO::BaseCategoryCount;
         for (; read < SettingsIO::CategoryCount && ReadLine(input, value); ++read)
             if (!ParseBool(value, settings.visible[read])) return false;
-        // The file of a release with a single category of special chests: the two groups split from it show if it did.
-        if (read > SettingsIO::SpecialChestsEntry && read <= SettingsIO::FirstSplitEntry)
+        // The special chests show if any of the groups the file has did.
+        if (read > SettingsIO::SpecialChestsEntry)
+        {
+            bool& chests = settings.visible[SettingsIO::SpecialChestsEntry];
+            for (size_t entry = SettingsIO::FirstSplitEntry; entry < std::min(read, SettingsIO::HeroPathEntry); ++entry)
+                chests = chests || settings.visible[entry];
             for (size_t entry = SettingsIO::FirstSplitEntry; entry < SettingsIO::HeroPathEntry; ++entry)
-                settings.visible[entry] = settings.visible[SettingsIO::SpecialChestsEntry];
+                settings.visible[entry] = chests;
+        }
         return true;
     }
 
@@ -118,6 +124,10 @@ bool SettingsIO::Save(std::ostream& output, const Settings& settings)
         output << static_cast<int>(settings.visible[i]) << '\n';
     output << settings.showMode << '\n' << settings.language << '\n';
     for (size_t i = BaseCategoryCount; i < CategoryCount; ++i)
-        output << static_cast<int>(settings.visible[i]) << '\n';
+    {
+        // The two groups as the special chests, for the releases that have the three apart
+        const bool group = i >= FirstSplitEntry && i < HeroPathEntry;
+        output << static_cast<int>(settings.visible[group ? SpecialChestsEntry : i]) << '\n';
+    }
     return static_cast<bool>(output);
 }

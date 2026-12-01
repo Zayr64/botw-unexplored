@@ -128,4 +128,6 @@ namespace Data
     struct ArmorChestIcon {};
     struct WeaponChestIcon {};
     struct MaterialChestIcon {};
+    // Tag of the map objects drawn for the enemy camps: the chests with ChestEnemyCamp, of any table.
+    struct CampIcon {};
 }
