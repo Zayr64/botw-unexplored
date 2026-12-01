@@ -26,17 +26,18 @@ namespace
 
     // zayr28: the categories in two columns of seven in the panel's width, in this order. The first column what the
     // map completion asks for (Korok seeds, shrines, locations) and the world's places, the Hero's Path last; the
-    // second the loot (the chests, the camps, the walls that hide more) and then the mini-bosses, looked up less
-    // (zayr29, chosen by the user over the mini-bosses first and over the towers first). Up and down go through them
-    // in this order. zayr40: the three chest groups are one category, which leaves room for the enemy camps and the
-    // Lynels (the user's idea, over shorter cells, no map completion and one category of mini-bosses).
+    // second the loot (the chests, the walls that hide more) and then the enemies, looked up less (zayr29, chosen by
+    // the user over the mini-bosses first and over the towers first): the camps and the mini-bosses, from the Lynels,
+    // the strongest, to the Moldugas, only four (zayr41, chosen by the user over the camps with the loot). Up and down
+    // go through them in this order. zayr40: the three chest groups are one category, which leaves room for the enemy
+    // camps and the Lynels (the user's idea, over shorter cells, no map completion and one category of mini-bosses).
     constexpr int Columns = 2;
     constexpr int RowsPerColumn = 7;
     const IconButton::ButtonTypes DisplayOrder[] = {
         IconButton::Koroks, IconButton::Shrines, IconButton::Locations, IconButton::Towers, IconButton::GreatFairies,
         IconButton::Quests, IconButton::HeroPath,
-        IconButton::RareChests, IconButton::EnemyCamps, IconButton::Walls,
-        IconButton::Hinoxes, IconButton::Taluses, IconButton::Moldugas, IconButton::Lynels
+        IconButton::RareChests, IconButton::Walls,
+        IconButton::EnemyCamps, IconButton::Lynels, IconButton::Hinoxes, IconButton::Taluses, IconButton::Moldugas
     };
     static_assert(sizeof(DisplayOrder) / sizeof(DisplayOrder[0]) == LegendCategories::ButtonCount,
                   "Every legend category has a place in the columns");
