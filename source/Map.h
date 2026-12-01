@@ -44,7 +44,7 @@ namespace Map
     // Reads the progress again: from the running game (opened from the Album) or from the save.
     void Sync();
     // Where the progress shown comes from ("Live from the game", "Save backup - 07 Nov 17:21"...).
-    std::string SourceText(glm::vec3& dotColor, bool& hasDot);
+    std::string SourceText(glm::vec3& dotColor, bool& hasDot, bool brief = false);
     // "Nearest missing 2 of 5" while the open card is one of the nearest to Link (ZL/ZR); empty otherwise.
     std::string NearestRankText();
     // Found only because the user marked it (the save shown is an old backup).

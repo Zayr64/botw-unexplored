@@ -196,7 +196,8 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
         const bool useLive = liveRead && live.masterMode == loadMasterMode;
 
         Log("Loading backup...");
-        const bool loadedBackupSuccess = LoadBackup(loadMasterMode, candidate);
+        std::vector<uint8_t> backup;
+        const bool loadedBackupSuccess = LoadBackup(loadMasterMode, candidate, &backup);
 
         if (!loadedBackupSuccess && !useLive)
         {
@@ -213,6 +214,10 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
                 candidate.saveTime = 0;
             }
         }
+#ifdef BOTW_COMPANION
+        if (!useLive)
+            SaveShare::SetCopy(std::move(backup)); // what the map shows: the fairies of the header come from it
+#endif
         candidate.liveSynced = useLive;
         candidate.liveMessage = useLive ? std::string()
                               : liveRead ? std::string("the game is running the other mode") : live.message;
@@ -452,7 +457,7 @@ bool SavefileIO::UnmountSavefile()
     return true;
 }
 
-bool SavefileIO::LoadBackup(bool masterMode, SaveState& candidate)
+bool SavefileIO::LoadBackup(bool masterMode, SaveState& candidate, std::vector<uint8_t>* keep)
 {
     std::string profileIdStr = std::to_string(candidate.accountUid1) + " - " + std::to_string(candidate.accountUid2);
     std::string savesFolder = "sdmc:/switch/botw-unexplored/saves/" + profileIdStr + "/";
@@ -481,7 +486,7 @@ bool SavefileIO::LoadBackup(bool masterMode, SaveState& candidate)
     std::string savefilePath = savesFolder + std::to_string(saveSlot) + "/game_data.sav";
 
     ParsedSaveState parsedState;
-    if (!ParseFileIntoState(savefilePath.c_str(), parsedState))
+    if (!ParseFileIntoState(savefilePath.c_str(), parsedState, keep))
         return false;
 
     ApplyParsedState(candidate, parsedState);

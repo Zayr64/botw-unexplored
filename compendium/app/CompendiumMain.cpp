@@ -29,6 +29,9 @@
 #include "Cook.h"
 #include "CookData.h"
 #include "CompendiumSection.h"
+#ifdef BOTW_COMPANION
+#include "CompanionStatus.h"
+#endif
 #include "Icons.h"
 #include "Reserve.h"
 #include "Sale.h"
@@ -87,7 +90,7 @@ namespace
     // BotW Companion: the section on the screen (0 the map, 1 to 4 the tabs); -1 in the BotW Compendium. On the map the
     // header shows where the map's data comes from.
     int g_section = -1;
-    std::string g_mapSource;
+    std::string g_mapSource, g_mapSourceBrief;
     glm::vec3 g_mapDot(0.0f);
     bool g_mapHasDot = false;
     glm::mat4 g_projection(1.0f);
@@ -601,6 +604,72 @@ namespace
         return SwitchStyle::SourceText(source, app.loaded.saveTime, brief, dot, hasDot);
     }
 
+#ifdef BOTW_COMPANION
+    // The next Blood Moon and the fairies, beside the rupees and as them, in the header of every section (01/12, chosen
+    // by the user over a card in the map's corner and over a small window): the moon and the play until it (h:mm, red
+    // when it is tonight); the fairy and how many, green while more can appear and faded when none will.
+    struct StatusItem
+    {
+        bool moon;
+        std::string text;
+        glm::vec3 color;
+        float fade; // of the icon
+    };
+
+    constexpr float StatusScale = 0.46f, StatusGap = 14.0f;
+
+    float StatusIconSize(const StatusItem& item)
+    {
+        return item.moon ? 26.0f : 30.0f;
+    }
+
+    float StatusIconWidth(const StatusItem& item)
+    {
+        return StatusIconSize(item) + (item.moon ? 6.0f : 2.0f);
+    }
+
+    std::vector<StatusItem> StatusItems()
+    {
+        const CompanionStatus::Status& s = CompanionStatus::Get();
+        std::vector<StatusItem> items;
+        const bool tonight = s.moon.status == BloodMoon::Status::Tonight;
+        if (tonight || s.moon.status == BloodMoon::Status::Counting)
+        {
+            char clock[16];
+            std::snprintf(clock, sizeof(clock), "%d:%02d", s.moon.minutesOfPlay / 60, s.moon.minutesOfPlay % 60);
+            items.push_back({true, clock, tonight ? glm::vec3(1.0f, 0.45f, 0.40f) : TextColor, 1.0f});
+        }
+        if (s.hasFairies)
+            items.push_back({false, std::to_string(s.fairies), s.fairiesStopped ? TextDim : Good,
+                             s.fairiesStopped ? 0.55f : 1.0f});
+        return items;
+    }
+
+    float StatusWidth(const std::vector<StatusItem>& items)
+    {
+        float w = 0.0f;
+        for (const StatusItem& item : items)
+            w += StatusIconWidth(item) + Width(item.text, StatusScale) + StatusGap;
+        return w;
+    }
+
+    // From `x` to the right; `StatusWidth` wide, the gap after each included.
+    void DrawStatus(const std::vector<StatusItem>& items, float x)
+    {
+        for (const StatusItem& item : items)
+        {
+            const float size = StatusIconSize(item), top = 27.0f - size * 0.5f;
+            if (!item.moon)
+                Icons::Item("Animal_Insect_F", x, top, size, glm::vec4(1.0f, 1.0f, 1.0f, item.fade));
+            else if (Icons::HasUi("blood-moon"))
+                Icons::Ui("blood-moon", x, top, size);
+            else // without the game's picture on the SD
+                g_shapes->AddCircle(glm::vec2(x + size * 0.5f, ScreenH - 27.0f), 9.0f, glm::vec4(0.84f, 0.17f, 0.20f, 1.0f));
+            x = Text(item.text, x + StatusIconWidth(item), 37, StatusScale, item.color) + StatusGap;
+        }
+    }
+#endif
+
     void Header(const App& app)
     {
         Rect(0, 0, ScreenW, HeaderH, BarColor);
@@ -638,13 +707,18 @@ namespace
         }
         // The title gets shorter when the zoom leaves no room for it; the companion has the sections in its place.
         std::string title = companion ? std::string() : std::string("BotW Compendium");
+        float statusW = 0.0f;
+#ifdef BOTW_COMPANION
+        const std::vector<StatusItem> status = StatusItems();
+        statusW = StatusWidth(status);
+#endif
         auto room = [&]() {
-            return ScreenW - (24 + (title.empty() ? 0.0f : Width(title, 0.62f) + 16) + tabsW + 12 + rupeesW + 16);
+            return ScreenW - (24 + (title.empty() ? 0.0f : Width(title, 0.62f) + 16) + tabsW + 12 + rupeesW + statusW + 16);
         };
         if (!source.empty() && !title.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
             title = "Compendium";
-        if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room() && !(companion && g_section == 0))
-            source = SourceText(app, true, dot, hasDot);
+        if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
+            source = companion && g_section == 0 ? g_mapSourceBrief : SourceText(app, true, dot, hasDot);
         if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
             source.clear();
         float x = 24;
@@ -681,7 +755,11 @@ namespace
             const float w = Width(rupees, 0.46f);
             Text(rupees, right, 37, 0.46f, TextColor, ALIGN_RIGHT);
             Icons::Ui("rupee", right - w - 40, 12, 30);
+            right -= w + 40;
         }
+#ifdef BOTW_COMPANION
+        DrawStatus(status, right - statusW);
+#endif
     }
 
     // What a material is kept for beyond the armor the player has: armor not owned, the Ancient Oven, side quests.
@@ -2081,11 +2159,12 @@ int CompendiumSection::Switch(int section, u64 down)
     return section;
 }
 
-void CompendiumSection::Frame(int section, u64 down, u64 held, const std::string& mapSource, const glm::vec3& mapDot,
-                              bool mapHasDot)
+void CompendiumSection::Frame(int section, u64 down, u64 held, const std::string& mapSource,
+                              const std::string& mapSourceBrief, const glm::vec3& mapDot, bool mapHasDot)
 {
     g_section = section;
     g_mapSource = mapSource;
+    g_mapSourceBrief = mapSourceBrief;
     g_mapDot = mapDot;
     g_mapHasDot = mapHasDot;
     Runtime& r = *s_run;

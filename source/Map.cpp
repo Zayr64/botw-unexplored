@@ -1516,14 +1516,14 @@ void Map::Sync()
 // zayr31: in the words and the date of BotW Compendium (SwitchStyle). The date was the local time of the save's
 // seconds ("24 Nov 13:11" for a save of 16:11 on a console three hours behind UTC): the game writes its local time as
 // if it were UTC, so it is read as UTC.
-std::string Map::SourceText(glm::vec3& dotColor, bool& hasDot)
+std::string Map::SourceText(glm::vec3& dotColor, bool& hasDot, bool brief)
 {
     hasDot = false;
     if (!SavefileIO::LoadedSavefile)
         return std::string();
     const SwitchStyle::Source source = SavefileIO::LiveSynced ? SwitchStyle::Source::Live
                                      : SavefileIO::GameIsRunning ? SwitchStyle::Source::Copy : SwitchStyle::Source::Save;
-    return SwitchStyle::SourceText(source, SavefileIO::CurrentState.saveTime, false, dotColor, hasDot);
+    return SwitchStyle::SourceText(source, SavefileIO::CurrentState.saveTime, brief, dotColor, hasDot);
 }
 
 std::string Map::NearestRankText()

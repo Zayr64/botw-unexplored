@@ -91,7 +91,8 @@ namespace SavefileIO
     SaveLoadDecision::MountStatus MountSavefile(bool openProfilePicker, SaveState& candidate);
     bool UnmountSavefile();
 
-    bool LoadBackup(bool masterMode, SaveState& candidate);
+    // `keep`: where to leave the backup's bytes once parsed.
+    bool LoadBackup(bool masterMode, SaveState& candidate, std::vector<uint8_t>* keep = nullptr);
 
     uint32_t GetSavefilePlaytime(const std::string& filepath);
     uint32_t GetSavefileTimestamp(const std::string& captionPath);

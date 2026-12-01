@@ -11,8 +11,8 @@
 class Texture2D;
 
 // The game's icons, as PNGs on the SD card (sdmc:/switch/botw-compendium/icons/): items/<actor>.png and
-// ui/<name>.png, made on the PC from the user's dump (compendium/tools/gen_icons.py). They are never in the app or
-// the repository. A missing icon is simply not drawn.
+// ui/<name>.png, made on the PC from the user's dump (compendium/tools/gen_icons.py, and gen_moon_icon.py for the
+// companion's Blood Moon). They are never in the app or the repository. A missing icon is simply not drawn.
 namespace Icons
 {
     void Init();

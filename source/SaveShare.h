@@ -28,13 +28,17 @@ namespace SaveShare
         uint32_t saveTime = 0;      // Save: caption.sav's time, 0 if unknown
         std::string profile;        // "<uid1> - <uid2>", the folder name of the copies
         std::string message;        // LiveFailed: why
+        std::vector<uint8_t> copy;  // with the game running and the map showing a copy of the save: that copy
     };
 
     void Clear();
     void SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime, const std::string& profile);
     void SetLive(std::vector<uint8_t> bytes, const std::string& profile);
     void SetLiveFailed(const std::string& message, const std::string& profile);
+    void SetCopy(std::vector<uint8_t> bytes); // along with what is shared already
     const Shared& Get();
+    // Changes each time something is shared or cleared.
+    uint32_t Generation();
 
     // The folder name of a profile's copies, as both apps name it.
     std::string ProfileName(uint64_t uid1, uint64_t uid2);

@@ -6,16 +6,19 @@
 namespace
 {
     SaveShare::Shared s_Shared;
+    uint32_t s_Generation = 0;
 }
 
 void SaveShare::Clear()
 {
     s_Shared = Shared();
+    ++s_Generation;
 }
 
 void SaveShare::SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime, const std::string& profile)
 {
     s_Shared = Shared();
+    ++s_Generation;
     s_Shared.from = From::Save;
     s_Shared.bytes = std::move(bytes);
     s_Shared.slot = slot;
@@ -26,6 +29,7 @@ void SaveShare::SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime,
 void SaveShare::SetLive(std::vector<uint8_t> bytes, const std::string& profile)
 {
     s_Shared = Shared();
+    ++s_Generation;
     s_Shared.from = From::Live;
     s_Shared.bytes = std::move(bytes);
     s_Shared.profile = profile;
@@ -34,14 +38,26 @@ void SaveShare::SetLive(std::vector<uint8_t> bytes, const std::string& profile)
 void SaveShare::SetLiveFailed(const std::string& message, const std::string& profile)
 {
     s_Shared = Shared();
+    ++s_Generation;
     s_Shared.from = From::LiveFailed;
     s_Shared.message = message;
     s_Shared.profile = profile;
 }
 
+void SaveShare::SetCopy(std::vector<uint8_t> bytes)
+{
+    s_Shared.copy = std::move(bytes);
+    ++s_Generation;
+}
+
 const SaveShare::Shared& SaveShare::Get()
 {
     return s_Shared;
+}
+
+uint32_t SaveShare::Generation()
+{
+    return s_Generation;
 }
 
 std::string SaveShare::ProfileName(uint64_t uid1, uint64_t uid2)

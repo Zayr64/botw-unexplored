@@ -345,8 +345,13 @@ int main()
         {
             glm::vec3 mapDot(0.0f);
             bool mapHasDot = false;
-            const std::string mapSource = SavefileIO::LoadedSavefile ? Map::SourceText(mapDot, mapHasDot) : std::string();
-            CompendiumSection::Frame(section, buttonsDown, padGetButtons(&pad), mapSource, mapDot, mapHasDot);
+            std::string mapSource, mapSourceBrief;
+            if (SavefileIO::LoadedSavefile)
+            {
+                mapSourceBrief = Map::SourceText(mapDot, mapHasDot, true);
+                mapSource = Map::SourceText(mapDot, mapHasDot);
+            }
+            CompendiumSection::Frame(section, buttonsDown, padGetButtons(&pad), mapSource, mapSourceBrief, mapDot, mapHasDot);
         }
 #else
         // Update
