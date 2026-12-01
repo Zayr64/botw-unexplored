@@ -238,7 +238,7 @@ def use_icon_name(a, by_name):
 def level_lines(boot, names, lines):
     """The game's hidden level (Ecosystem/LevelSensor.byml, read by ksys::eco::LevelSensor): the kill-count flags with
     their points, the two factors that turn points into the enemy and weapon levels, and, for each enemy family, the
-    level each of its ranks appears at."""
+    level above which each of its ranks gives way to the next."""
     sensor = oead.byml.from_binary(oead.yaz0.decompress(bytes(boot.get_file("Ecosystem/LevelSensor.sbyml").data)))
     setting = sensor["setting"]
     lines.append("LEVELSET %08x %08x" % (f32_bits(setting["Level2EnemyPower"]), f32_bits(setting["Level2WeaponPower"])))

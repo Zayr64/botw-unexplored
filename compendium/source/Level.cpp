@@ -110,9 +110,9 @@ namespace Compendium
         {
             const Species& sp = data.species[s];
             SpeciesState& st = out.species[s];
-            for (int r = 0; r < sp.rankCount; r++)
-                if (sp.ranks[r].value <= out.enemyLevel)
-                    st.current = r;
+            st.current = sp.rankCount > 0 ? 0 : -1;
+            while (st.current + 1 < sp.rankCount && out.enemyLevel > sp.ranks[st.current].value)
+                st.current++;
             for (int r = sp.rankCount - 1; r >= 0; r--)
                 if (Kills(save, sp.ranks[r].actor) > 0)
                     st.knownRank = r;

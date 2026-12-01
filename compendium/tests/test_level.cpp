@@ -40,7 +40,12 @@ int main()
         "LEVELFLAG 40980032 Enemy_Assassin_Senior 42c80000 10\n"
         "LEVELFLAG 6ecd67f2 Enemy_GanonBeast 44480000 10\n"
         "LEVELFLAG 61e9c3d2 Priest_Boss_Normal 43fa0000 10\n"
-        "LEVELSPECIES Bokoblin 1 Enemy_Bokoblin_Senior 00000000\n";
+        "LEVELSPECIES Bokoblin 1 Enemy_Bokoblin_Senior 00000000\n"
+        // 4, 16, 32 and 48; 11, 37, 65, 65 and 69: the values of the game
+        "LEVELSPECIES BokoblinSeries 4 Enemy_Bokoblin_Junior 40800000 Enemy_Bokoblin_Middle 41800000 "
+        "Enemy_Bokoblin_Senior 42000000 Enemy_Bokoblin_Dark 42400000\n"
+        "LEVELSPECIES MoriblinSeries 5 Enemy_Moriblin_Junior 41300000 Enemy_Moriblin_Middle 42140000 "
+        "Enemy_Moriblin_Senior 42820000 Enemy_Moriblin_Senior_Volcano 42820000 Enemy_Moriblin_Dark 428a0000\n";
     static LevelData data;
     char error[128] = {};
     assert(data.Load(text, sizeof(text) - 1, error, sizeof(error)));
@@ -74,5 +79,25 @@ int main()
     // With every counter full: 10 Bokoblins and Moldugas, each boss once
     assert(plan.maxPoints == 10 * 15.0f + 10 * 50.0f + 100.0f + 800.0f + 500.0f);
     assert(plan.defeatedKinds == 3);
+
+    // 1,100 points make level 15.4: above 4 and not above 16, the second rank (until 01/12 the first was shown)
+    assert(plan.enemyLevel > 15.3f && plan.enemyLevel < 15.5f);
+    assert(plan.species[0].current == 0);
+    assert(plan.species[1].current == 1);
+    assert(plan.species[2].current == 1);
+    // Each value itself still belongs to its rank; past the value two ranks share, the last one
+    const auto rankAt = [&](float level, int species)
+    {
+        static LevelData at;
+        at = data;
+        at.enemyPower = level / plan.points;
+        static LevelPlan result;
+        PlanLevel(at, save, result);
+        assert(std::fabs(result.enemyLevel - level) < 0.001f);
+        return result.species[species].current;
+    };
+    assert(rankAt(3.9f, 1) == 0 && rankAt(4.1f, 1) == 1 && rankAt(15.9f, 1) == 1 && rankAt(16.1f, 1) == 2);
+    assert(rankAt(31.9f, 1) == 2 && rankAt(32.1f, 1) == 3 && rankAt(100.0f, 1) == 3);
+    assert(rankAt(64.9f, 2) == 2 && rankAt(65.1f, 2) == 4);
     return 0;
 }

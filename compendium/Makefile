@@ -40,7 +40,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 APP_TITLE	:=	BotW Compendium
 APP_AUTHOR	:=	Zayr64
-APP_VERSION :=  0.1.20
+APP_VERSION :=  0.1.21
 
 TARGET		:=	botw-compendium
 BUILD		:=	build

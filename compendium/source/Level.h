@@ -8,9 +8,11 @@
 
 // The game's hidden level ("EXP"), as ksys::eco::LevelSensor::calculatePoints computes it (zeldaret/botw): the
 // kill count of each of the 50 enemies in Ecosystem/LevelSensor.byml times its points, summed in float32; that sum
-// times Level2EnemyPower is the enemy level and times Level2WeaponPower the weapon level. Each enemy family's ranks
-// appear from a level up (the "value" of each rank); the map can still hold a rank back, so the rank shown is the
-// highest the level allows, not a promise for every enemy.
+// times Level2EnemyPower is the enemy level and times Level2WeaponPower the weapon level. In each family, an enemy
+// goes up from the rank the map places it as while the level is above the "value" of its rank (scaleActor, in the
+// same file): the value is the level a rank gives way to the next above, not the one it appears from, as read until
+// 01/12. The rank shown is that of an enemy placed as the first; those placed as a stronger one, or that do not
+// change with the level, can be others.
 namespace Compendium
 {
     constexpr int MaxLevelFlags = 64;
@@ -35,7 +37,7 @@ namespace Compendium
     struct Rank
     {
         char actor[NameLength] = {};
-        float value = 0.0f; // the enemy level from which this rank appears
+        float value = 0.0f; // the enemy level above which this rank gives way to the next (nothing for the last)
     };
 
     struct Species
@@ -67,7 +69,7 @@ namespace Compendium
 
     struct SpeciesState
     {
-        int current = -1; // highest rank the enemy level reaches, -1 for none
+        int current = -1; // the rank of an enemy placed as the first, -1 for a family without ranks
         bool currentKnown = false; // the player has defeated an enemy of that rank (its name can be shown)
         int knownRank = -1;        // the lowest rank of the family the player has defeated, -1 for none
         bool nextKnown = false;

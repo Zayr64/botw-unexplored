@@ -1839,7 +1839,7 @@ namespace
                             HeaderH + 14) +
                   12;
 
-        // Families: the rank the enemy level reaches, and the way to the next one.
+        // Families: the rank at the enemy level, and the way to the next one.
         const float left = 24.0f, gap = 10.0f, famH = 60.0f;
         const int families = std::max(1, d.speciesCount);
         const float famW = (ScreenW - 2 * left - gap * (families - 1)) / families;
@@ -1854,8 +1854,8 @@ namespace
             Text(Fit(name, SmallText, famW - 68), fx + 60, y + 22, SmallText, st.current >= 0 ? TextColor : TextDim);
             if (st.current + 1 < sp.rankCount)
             {
-                const float from = st.current >= 0 ? sp.ranks[st.current].value : 0.0f;
-                const float to = sp.ranks[st.current + 1].value;
+                const float from = st.current > 0 ? sp.ranks[st.current - 1].value : 0.0f;
+                const float to = sp.ranks[std::max(0, st.current)].value;
                 const float f = to > from ? (p.enemyLevel - from) / (to - from) : 0.0f;
                 const float bw = famW - 76;
                 RoundRect(fx + 60, y + 30, bw, 6, 3, TrackColor);
