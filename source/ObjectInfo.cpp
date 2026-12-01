@@ -97,17 +97,18 @@ void ObjectInfo::Render()
     // What was done and what is left, one line each
     if (m_Quest != nullptr && questStep >= 0)
     {
-        // In progress: the quest log's text for the step it is at, and whether the map shows the game's own marker
-        // for it or, with none, where the quest was taken
+        // In progress: the quest log's text for the step it is at. The map shows where the game's own marker points;
+        // with none (a few steps), where the quest was taken, and only then is the quest's place that of the balloon
         top = Ui::StatusRow(top, Localization::Get(Text::QuestInProgress), Ui::Colors::Warn, false);
         const std::string& stepText = m_Quest->steps[questStep].text;
         if (!stepText.empty())
             top = Ui::Paragraph(top - 2.0f, stepText, 0.40f, Ui::Colors::Text);
-        const bool marked = !QuestMap::ActiveMarkers(*m_Quest, questStep, isSet).empty();
-        top = Ui::Paragraph(top - 2.0f, Localization::Get(marked ? Text::QuestMarkerHere : Text::QuestNoMarker), 0.36f,
-                            Ui::Colors::TextDim);
-        if (!m_Quest->location.empty())
-            top = Ui::Paragraph(top - 2.0f, m_Quest->location, 0.40f, Ui::Colors::Text);
+        if (QuestMap::ActiveMarkers(*m_Quest, questStep, isSet).empty())
+        {
+            top = Ui::Paragraph(top - 2.0f, Localization::Get(Text::QuestNoMarker), 0.36f, Ui::Colors::TextDim);
+            if (!m_Quest->location.empty())
+                top = Ui::Paragraph(top - 2.0f, m_Quest->location, 0.40f, Ui::Colors::Text);
+        }
     }
     else if (m_Quest != nullptr)
     {

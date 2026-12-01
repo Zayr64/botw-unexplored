@@ -136,7 +136,6 @@ namespace Localization
         QuestNotYet,
         MainQuestTitle,
         QuestInProgress,
-        QuestMarkerHere,
         QuestNoMarker,
         Tower,
         GreatFairy,

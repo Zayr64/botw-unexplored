@@ -132,7 +132,6 @@ namespace
         "Not available yet: something else first", // QuestNotYet
         "Main quest", // MainQuestTitle
         "In progress", // QuestInProgress
-        "Where the game's marker for this step points", // QuestMarkerHere
         "No marker in the game for this step: where the quest was taken", // QuestNoMarker
         "Tower", // Tower
         "Great Fairy Fountain", // GreatFairy
