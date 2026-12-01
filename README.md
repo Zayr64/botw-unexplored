@@ -119,7 +119,8 @@ Copy it to `sdmc:/switch/botw-unexplored/quests.txt`. It holds where each quest 
 world's map units; failing that, its place or the first marker of its steps), the flags that tell whether it was
 taken, is done or can be taken yet, and its English name, place and description. Since version 2 (zayr27) it also
 holds the main quests and the steps of every quest: the flag each step sets when the quest reaches it (the step a
-quest is at is the last one set), where the game's marker for the step points, and the quest log's text for it.
+quest is at is the last one set), where the game's markers point meanwhile (those of the next step: a step's own
+markers lead to it), and the quest log's text for it.
 Releases before zayr27 read only version 1 files. It comes from the game's files, so
 it is not distributed with the app. `tools/nxfmt.py` reads the formats (Yaz0, SARC, BYML, MSBT) with no
 dependencies.

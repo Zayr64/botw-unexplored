@@ -12,9 +12,13 @@ tools/nxfmt.py.
   <name>_Activated when the quest is taken (the NextFlag of its first step, Ready), the NextFlag of its last step
   when it is done, and QuestDependencyFlag when something has to happen before it can be taken.
 - The steps (version 2): each step's NextFlag is set when the quest reaches it, so the step a quest is at is the last
-  one whose flag is set. For each step but the last: that flag, whether the step already ends the quest (a "Finish"
-  before the last step, as in two minigames), where the game's marker points (IndicatorLocations and the Location of
-  IndicatorActors, each with the flag that turns it off) and the quest log's text for it (QL_<name>_<MessageName>).
+  one whose flag is set, and the quest log shows its text (QL_<name>_<MessageName>). A step's own markers lead to it,
+  so the game shows them while it is the next one to reach: only 5 of the 152 quests of the log have a marker on the
+  first step (the quest is taken there) and 147 have one on the last, and 40 markers go off with the flag of their own
+  step. For each step but the last: that flag, whether the step already ends the quest (a "Finish" before the last
+  step, as in two minigames), the markers of the step after it (IndicatorLocations and the Location of
+  IndicatorActors, each with the flag that turns it off) and the text. Up to the file of 26/11 each line had the
+  step's own markers, which are those of what was just done.
 - Where: the giver (Orderer) as placed in the map units of the world (the static ones in Pack/TitleBG.pack, the
   dynamic ones in Map/MainField; those of the DLC replace the base ones of the same area). A giver placed more than
   once: the placement nearest the quest's location. No giver on the map: the location's marker (objects whose
@@ -24,9 +28,9 @@ tools/nxfmt.py.
 
 Each quest line: kind (side, shrine or main), dlc (0/1), the CRC32 of the start, end and dependency flags (0 for
 none), x, z, name, location, description; tab separated, after a first line "# BOTW_UNEXPLORED_QUESTS 2". After it,
-one line per step but the last: "step", the CRC32 of its flag, 1 if it ends the quest, its markers ("x,z,<CRC32 of
-the flag that turns it off>" separated by ";", or empty) and its text. A note on how each position was found goes to
-stderr.
+one line per step but the last: "step", the CRC32 of its flag, 1 if it ends the quest, where the game's markers point
+while the quest is at it ("x,z,<CRC32 of the flag that turns it off>" separated by ";", or empty) and its text. A note
+on how each position was found goes to stderr.
 """
 import math
 import pathlib
@@ -135,9 +139,9 @@ def main():
         out.append("\t".join([kind, "1" if q.get("AocVersion") else "0", str(crc(start)), str(crc(finish)),
                               str(crc(requires)), "%.2f" % where[0], "%.2f" % where[1], clean(title_text),
                               clean(places.get(location, "")), clean(desc)]))
-        for i, step in enumerate(steps[:-1]):
+        for i, (step, following) in enumerate(zip(steps, steps[1:])):
             points = []
-            for marker in (step.get("IndicatorLocations") or []) + (step.get("IndicatorActors") or []):
+            for marker in (following.get("IndicatorLocations") or []) + (following.get("IndicatorActors") or []):
                 spot = marker.get("Location")
                 if spot:
                     points.append("%.2f,%.2f,%d" % (spot["X"], spot["Z"], crc(marker.get("OffFlag") or "")))

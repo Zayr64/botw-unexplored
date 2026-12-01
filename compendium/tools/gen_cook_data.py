@@ -14,6 +14,9 @@ from pathlib import Path
 
 import oead
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from gen_quests import map_units  # noqa: E402
+
 # Effect names as the game's CookingMgr maps them (decomp: sCookingEffects and getCookEffectId).
 EFFECT_IDS = {
     "LifeRecover": 1, "LifeMaxUp": 2, "ResistHot": 4, "ResistCold": 5, "ResistElectric": 6,
@@ -213,6 +216,18 @@ def scan_shops(romfs):
     return sold, crafted
 
 
+def shop_stands(romfs):
+    """The armor on sale on a shop's stands: the mannequins of the map with a "ForSale" link to their shopkeeper. Most
+    of it is in no shop table (16 of 25 pieces in 1.9.0), so the Reserve left its price out until 01/12."""
+    worn = set()
+    for objs in map_units(romfs, None).values():
+        for o in objs:
+            if o.get("UnitConfigName", "").startswith("Mannequin_") and any(
+                    link.get("DefinitionName") == "ForSale" for link in o.get("LinksToObj") or []):
+                worn.add(str((o.get("!Parameters") or {}).get("EquipArmorName1", "")))
+    return {name for name in worn if name.startswith("Armor_")}
+
+
 def recipe_of(a):
     """The materials that make this actor (normal0 table: the Great Fairy's upgrade, or the Ancient Oven)."""
     out = []
@@ -275,6 +290,7 @@ def level_lines(boot, names, lines):
 def reserve_lines(info, romfs, names, cook_actors, folder, lines):
     by_name = {str(a["name"]): a for a in info["Actors"]}
     sold, crafted = scan_shops(romfs)
+    sold |= shop_stands(romfs)
     materials = set()
 
     def material(n):

@@ -25,7 +25,7 @@ namespace QuestMap
     {
         uint32_t flagHash = 0; // set when the quest reaches this step
         bool ends = false;     // reaching it ends the quest (a "Finish" before the last step)
-        std::vector<Marker> markers; // where the game's marker points; none for many steps
+        std::vector<Marker> markers; // where the game's marker points meanwhile (to the next step); none for a few
         std::string text;            // the quest log's text for it
     };
 
