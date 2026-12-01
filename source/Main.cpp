@@ -30,6 +30,7 @@
 #endif
 #include "MapObject.hpp"
 #include "Settings.h"
+#include "SwitchStyle.h"
 #include "ManualProgress.h"
 #include "LegacyKorokMigration.h"
 #include "Ui.h"
@@ -340,7 +341,8 @@ int main()
         if (Map::m_ShouldExit)
             break;
 
-        glClearColor(0.035f, 0.05f, 0.06f, 1.0f); // dark slate around the map
+        const glm::vec4& around = SwitchStyle::Background; // around the map
+        glClearColor(around.r, around.g, around.b, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
 #ifdef BOTW_COMPANION

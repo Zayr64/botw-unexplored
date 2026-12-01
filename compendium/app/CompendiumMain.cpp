@@ -61,12 +61,12 @@ namespace
     const float SmallText = 0.36f;
 
     // 0.1.15: the colours BotW Unexplored uses too (SwitchStyle); here the bars are opaque, there is no map under them.
-    const glm::vec4 Background(0.035f, 0.05f, 0.06f, 1.0f);
-    const glm::vec4 PanelColor(0.055f, 0.08f, 0.095f, 1.0f);
+    const glm::vec4 Background(SwitchStyle::Background);
+    const glm::vec4 PanelColor(SwitchStyle::Panel);
     const glm::vec4 BarColor(SwitchStyle::BarRgb, 1.0f);
     const glm::vec4 Hairline(SwitchStyle::Hairline);
-    const glm::vec4 RowAlt(1.0f, 1.0f, 1.0f, 0.03f);
-    const glm::vec4 ChipColor(1.0f, 1.0f, 1.0f, 0.07f); // a chip on the bar
+    const glm::vec4 RowAlt(SwitchStyle::Lift(0.03f));
+    const glm::vec4 ChipColor(SwitchStyle::Lift(0.07f)); // a chip on the bar
     const glm::vec3 TextColor(SwitchStyle::TextColor);
     const glm::vec3 TextDim(SwitchStyle::TextDim);
     const glm::vec3 Accent(SwitchStyle::Accent);
@@ -105,7 +105,9 @@ namespace
 
     void RoundRect(float x, float top, float w, float h, float r, const glm::vec4& color)
     {
-        g_shapes->AddRoundedRect(x, ScreenH - top - h, x + w, ScreenH - top, r, color);
+        // The round ends of bars and dots stay round
+        const float radius = r < h * 0.5f - 0.1f ? SwitchStyle::Corner(r) : r;
+        g_shapes->AddRoundedRect(x, ScreenH - top - h, x + w, ScreenH - top, radius, color);
     }
 
     // `baseline`: distance of the text's baseline from the top of the screen. Returns the x after the text.
@@ -313,13 +315,20 @@ namespace
         scroll = std::max(0, std::min(scroll, rows - visible));
     }
 
+    // How far from the edges of a list its frame is, in the companion (0: no frame)
+#ifdef BOTW_COMPANION
+    constexpr float ListFrame = 3.0f;
+#else
+    constexpr float ListFrame = 0.0f;
+#endif
+
     // Where the window is in a list longer than the screen: a bar on the right edge.
     void ScrollBar(float top, float height, int rows, int visible, int scroll, float right = ScreenW)
     {
         if (rows <= visible)
             return;
         const float x = right - 9, w = 5;
-        RoundRect(x, top, w, height, 2.5f, glm::vec4(1.0f, 1.0f, 1.0f, 0.10f));
+        RoundRect(x, top, w, height, 2.5f, SwitchStyle::Lift(0.10f));
         const float thumb = std::max(28.0f, height * visible / rows);
         RoundRect(x, top + (height - thumb) * scroll / (rows - visible), w, thumb, 2.5f, glm::vec4(Accent, 0.95f));
     }
@@ -681,6 +690,7 @@ namespace
     {
         Rect(0, 0, ScreenW, HeaderH, BarColor);
         Rect(0, HeaderH, ScreenW, 1, Hairline);
+        SwitchStyle::BarLine(*g_shapes, 0.0f, ScreenW, ScreenH - HeaderH);
         // Each tab with the icon of the game's pause menu for it (on the SD, from the dump; without it, the title
         // alone): the pot of the dishes, the apple of the materials, a rupee, a skull.
         const bool companion = g_section >= 0;
@@ -697,7 +707,7 @@ namespace
         float pad = companion ? 8.0f : 12.0f;
         const float cap = SwitchStyle::CapHeight(*g_font, tabScale);
         auto contentW = [&](int i) {
-            return Width(tabs[i], tabScale) + (Icons::HasUi(tabIcons[i]) ? icon + iconGap : 0.0f);
+            return Width(SwitchStyle::Title(*g_font, tabs[i]), tabScale) + (Icons::HasUi(tabIcons[i]) ? icon + iconGap : 0.0f);
         };
         auto tabsW = [&]() {
             float w = 0.0f;
@@ -758,7 +768,7 @@ namespace
                 Icons::Ui(tabIcons[i], tx, tabBaseline - cap * 0.5f - icon * 0.5f, icon, glm::vec4(c, 1.0f));
                 tx += icon + iconGap;
             }
-            Text(tabs[i], tx, tabBaseline, tabScale, SwitchStyle::TabTitleColor(active));
+            Text(SwitchStyle::Title(*g_font, tabs[i]), tx, tabBaseline, tabScale, SwitchStyle::TabTitleColor(active));
             x += w + tabGap;
         }
         float right = ScreenW - 16;
@@ -860,7 +870,7 @@ namespace
         const float w = Width(name, scale) + 2 * pad;
         if (draw)
         {
-            RoundRect(x, ScreenH - FooterH + 10, w, FooterH - 20, 7, glm::vec4(1.0f, 1.0f, 1.0f, 0.16f));
+            RoundRect(x, ScreenH - FooterH + 10, w, FooterH - 20, 7, SwitchStyle::Lift(0.16f));
             Text(name, x + pad, ScreenH - 16, scale, TextColor);
         }
         return w;
@@ -1189,6 +1199,7 @@ namespace
         const float icon = std::min(40.0f, rowH - 6);
         app.visible[0] = 0;
         Rect(0, HeaderH + 1, listW, ScreenH - HeaderH - FooterH - 1, PanelColor);
+        SwitchStyle::PanelFrame(*g_shapes, 0.0f, FooterH, listW, ScreenH - HeaderH - 1, ListFrame);
         for (size_t i = 0; i < app.goals.size(); i++)
         {
             const Goal& g = app.goals[i];
@@ -1244,8 +1255,8 @@ namespace
     // numbers that were lines of text at the top of Reserve, Sell and EXP, each in a card; Reserve and Sell a short
     // list in groups with the selected item on the right, as in Dishes; the enemies of EXP in tiles.
     const float CardH = 64.0f;
-    const glm::vec4 CardColor(1.0f, 1.0f, 1.0f, 0.045f);
-    const glm::vec4 TrackColor(1.0f, 1.0f, 1.0f, 0.12f);
+    const glm::vec4 CardColor(SwitchStyle::Lift(0.045f));
+    const glm::vec4 TrackColor(SwitchStyle::Lift(0.12f));
 
     struct Stat
     {
@@ -1325,6 +1336,7 @@ namespace
     {
         const float w = ListWidth();
         Rect(0, top, w, bottom - top, PanelColor);
+        SwitchStyle::PanelFrame(*g_shapes, 0.0f, ScreenH - bottom, w, ScreenH - top, ListFrame);
         std::vector<int> lines; // an item, or -1 - its group for a title
         std::vector<int> lineOf(groupOf.size(), 0);
         for (size_t i = 0; i < groupOf.size(); i++)
@@ -1359,7 +1371,7 @@ namespace
                 SelectedRow(6, ry, w - 18, ListLine, 8, PanelColor);
             drawItem(lines[l], ry);
         }
-        ScrollBar(top + 4, visible * ListLine, count, visible, scroll, w);
+        ScrollBar(top + 4, visible * ListLine, count, visible, scroll, w - ListFrame); // inside the frame
     }
 
     // "★2–4": the stars of an armor's upgrades
@@ -1481,7 +1493,7 @@ namespace
     // A small bar: what you have of the goal (full when it is enough).
     void MiniBar(float x, float top, float w, const ReserveItem& it, const ReserveGoal& g)
     {
-        RoundRect(x, top, w, 8, 4, glm::vec4(1.0f, 1.0f, 1.0f, 0.10f));
+        RoundRect(x, top, w, 8, 4, SwitchStyle::Lift(0.10f));
         const float part = g.goal > 0 ? std::min(1.0f, static_cast<float>(g.have) / static_cast<float>(g.goal)) : 1.0f;
         if (part > 0.0f)
             RoundRect(x, top, std::max(8.0f, w * part), 8, 4, glm::vec4(GoalBarColor(it), 1.0f));
@@ -1508,9 +1520,9 @@ namespace
         // Have against needed: the needed part of the bar lighter, what you have over it.
         y += 22;
         const float most = static_cast<float>(std::max<int32_t>(1, std::max(m.have, needed)));
-        RoundRect(x, y, width, 12, 6, glm::vec4(1.0f, 1.0f, 1.0f, 0.07f));
+        RoundRect(x, y, width, 12, 6, SwitchStyle::Lift(0.07f));
         if (needed > 0)
-            RoundRect(x, y, std::max(12.0f, width * needed / most), 12, 6, glm::vec4(1.0f, 1.0f, 1.0f, 0.16f));
+            RoundRect(x, y, std::max(12.0f, width * needed / most), 12, 6, SwitchStyle::Lift(0.16f));
         if (m.have > 0)
             RoundRect(x, y, std::max(12.0f, width * m.have / most), 12, 6,
                       glm::vec4(shortBy > 0 ? GoalBarColor(it) : Good, 1.0f));
@@ -1897,7 +1909,7 @@ namespace
                 if (i == cursor)
                     SelectedRow(tx, ty, tileW, tileH, 10, Background);
                 else
-                    RoundRect(tx, ty, tileW, tileH, 10, done ? glm::vec4(1.0f, 1.0f, 1.0f, 0.02f) : CardColor);
+                    RoundRect(tx, ty, tileW, tileH, 10, done ? SwitchStyle::Lift(0.02f) : CardColor);
                 Icons::Enemy(f.actor, tx + 10, ty + 11, 44);
                 Text(Fit(NameOf(app, Crc32(f.actor)), SmallText, tileW - 76), tx + 64, ty + 22, SmallText,
                      done ? TextDim : TextColor);

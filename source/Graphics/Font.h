@@ -9,6 +9,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
+#include "../PictureFont.h"
 #include "Shader.h"
 #include "Mesh.hpp"
 
@@ -58,15 +59,36 @@ private:
 
     bool m_SystemFont = false; // the face is the console's font: the pl service stays open until Destroy
 
+#ifdef BOTW_COMPANION
+    // The letters of the game's own fonts, with how much each is scaled to the size of the console's font
+    struct Picture
+    {
+        PictureFont::Glyph glyph;
+        float scale;
+    };
+    std::map<uint32_t, Picture> m_Pictures;
+    bool LoadPictures(const std::string& path, uint32_t base, float size);
+    bool LoadPictureGlyph(uint32_t character);
+#endif
+
     bool LoadGlyph(uint32_t character);
     const Character& GetCharacter(uint32_t character);
     int Setup(const std::string& name, int pixels);
 
 public:
+#ifdef BOTW_COMPANION
+    // Where the letters of the game's title font are: the one of 'A' is the character TitleBase + 'A'. Whether it has
+    // a letter is told by what was read from its file: to FreeType the console's font has these characters too, as
+    // empty boxes.
+    static constexpr uint32_t TitleBase = 0xF100;
+    bool HasTitleLetter(char letter) const;
+#endif
+
     int Load(const std::string& filepath);
 
     // The console's own font (the HOME menu's, from the pl service), so no font file ships with the app; with it the
-    // Nintendo Extension font, for the symbols of the buttons.
+    // Nintendo Extension font, for the symbols of the buttons. The BotW Companion then takes the letters of the
+    // game's own fonts, when they are on the SD card.
     int LoadSystem();
 
     // Whether this character can be drawn (by the font or, for the buttons' symbols, by the extension font).

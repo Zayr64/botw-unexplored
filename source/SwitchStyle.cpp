@@ -1,5 +1,6 @@
 #include "SwitchStyle.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -23,10 +24,90 @@ void SwitchStyle::SelectionFrame(ShapeBatch& shapes, float left, float bottom, f
                                  unsigned int frame, const glm::vec3& gap, float outset, float thickness)
 {
     const float pulse = 0.80f + 0.20f * std::sin(static_cast<float>(frame) * 0.10f);
+#ifdef BOTW_COMPANION
+    (void)radius;
+    (void)gap;
+    (void)thickness;
+    const float l = left - outset * 0.5f, b = bottom - outset * 0.5f, r = right + outset * 0.5f, t = top + outset * 0.5f;
+    const float length = std::min(18.0f, (t - b) * 0.36f), width = 2.5f;
+    const auto bar = [&](float x0, float y0, float x1, float y1)
+    {
+        for (float glow : {6.0f, 4.0f, 2.0f})
+            shapes.AddRoundedRect(x0 - glow, y0 - glow, x1 + glow, y1 + glow, glow, glm::vec4(Cyan, 0.09f * pulse));
+        shapes.AddRect(x0, y0, x1, y1, glm::vec4(Cyan * pulse, 1.0f));
+    };
+    for (bool onRight : {false, true})
+    {
+        const float x = onRight ? r - length : l, edge = onRight ? r - width : l;
+        bar(x, t - width, x + length, t);
+        bar(x, b, x + length, b + width);
+        bar(edge, t - length, edge + width, t);
+        bar(edge, b, edge + width, b + length);
+    }
+#else
     const float inner = outset - thickness;
     shapes.AddRoundedRect(left - outset, bottom - outset, right + outset, top + outset, radius + outset,
                           glm::vec4(Cyan * pulse, 1.0f));
     shapes.AddRoundedRect(left - inner, bottom - inner, right + inner, top + inner, radius + inner, glm::vec4(gap, 1.0f));
+#endif
+}
+
+void SwitchStyle::PanelFrame(ShapeBatch& shapes, float left, float bottom, float right, float top, float inset)
+{
+#ifdef BOTW_COMPANION
+    const glm::vec4 line(TextColor, 0.17f), mark(TextColor, 0.70f);
+    const float l = left + inset, b = bottom + inset, r = right - inset, t = top - inset;
+    const float width = 1.0f, length = 14.0f, markWidth = 2.0f;
+    shapes.AddRect(l, t - width, r, t, line);
+    shapes.AddRect(l, b, r, b + width, line);
+    shapes.AddRect(l, b, l + width, t, line);
+    shapes.AddRect(r - width, b, r, t, line);
+    for (bool onRight : {false, true})
+    {
+        const float x = onRight ? r - length : l, edge = onRight ? r - markWidth : l;
+        shapes.AddRect(x, t - markWidth, x + length, t, mark);
+        shapes.AddRect(x, b, x + length, b + markWidth, mark);
+        shapes.AddRect(edge, t - length, edge + markWidth, t, mark);
+        shapes.AddRect(edge, b, edge + markWidth, b + length, mark);
+    }
+#else
+    (void)shapes;
+    (void)left;
+    (void)bottom;
+    (void)right;
+    (void)top;
+    (void)inset;
+#endif
+}
+
+void SwitchStyle::BarLine(ShapeBatch& shapes, float left, float right, float y)
+{
+#ifdef BOTW_COMPANION
+    shapes.AddRect(left, y - 4.0f, right, y - 3.0f, glm::vec4(TextColor, 0.10f));
+#else
+    (void)shapes;
+    (void)left;
+    (void)right;
+    (void)y;
+#endif
+}
+
+std::string SwitchStyle::Title(Font& font, const std::string& text)
+{
+#ifdef BOTW_COMPANION
+    std::string title;
+    for (char c : text)
+    {
+        // The space stays, so that a long title still breaks there; so does what is not ASCII (more than one byte)
+        const unsigned char byte = static_cast<unsigned char>(c);
+        const bool letter = byte > ' ' && byte < 0x80 && font.HasTitleLetter(c);
+        title += letter ? Utf8(Font::TitleBase + byte) : std::string(1, c);
+    }
+    return title;
+#else
+    (void)font;
+    return text;
+#endif
 }
 
 void SwitchStyle::Toggle(ShapeBatch& shapes, float right, float top, bool on)
@@ -39,7 +120,15 @@ void SwitchStyle::Toggle(ShapeBatch& shapes, float right, float top, bool on)
 
 void SwitchStyle::TabMark(ShapeBatch& shapes, float left, float right, float baseline)
 {
+#ifdef BOTW_COMPANION
+    // A thinner line, with a diamond in the middle
+    const float x = (left + right) * 0.5f, y = baseline - 9.0f;
+    shapes.AddRect(left, y - 0.75f, right, y + 0.75f, glm::vec4(Gold, 0.9f));
+    for (int i = 0; i < 4; ++i)
+        shapes.AddRect(x - 4.0f + i, y - 0.5f - i, x + 4.0f - i, y + 0.5f + i, glm::vec4(Gold, 1.0f));
+#else
     shapes.AddRect(left, baseline - 10.0f, right, baseline - 8.0f, glm::vec4(Gold, 1.0f));
+#endif
 }
 
 glm::vec3 SwitchStyle::TabTitleColor(bool active)

@@ -77,7 +77,7 @@ namespace
     // title stays where the tabs were, marked as the tab in use of BotW Compendium.
     constexpr float TitleScale = 0.38f;
 
-    constexpr float RowRadius = 8.0f;
+    constexpr float RowRadius = SwitchStyle::Corner(8.0f);
 
     // The icons of a category with more than one: how big, against one alone, and from one to the next, each over
     // part of the one before (chosen by the user over smaller ones side by side and over a single chest)

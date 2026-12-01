@@ -1,5 +1,8 @@
 #include "Font.h"
 
+#include <cmath>
+#include <fstream>
+
 #include <switch.h>
 
 #include <ft2build.h>
@@ -98,8 +101,90 @@ int Font::LoadSystem()
         m_ExtFace = nullptr;
         Log("FONT: no Nintendo Extension font: the buttons are drawn");
     }
-    return Setup("system font", SystemPixels);
+    const int result = Setup("system font", SystemPixels);
+#ifdef BOTW_COMPANION
+    if (result > 0)
+    {
+        // The font of the game's texts, a little smaller because it is wider, and that of its titles
+        LoadPictures("sdmc:/switch/botw-companion/fonts/text.bin", 0, 0.94f);
+        LoadPictures("sdmc:/switch/botw-companion/fonts/title.bin", TitleBase, 1.0f);
+    }
+#endif
+    return result;
 }
+
+#ifdef BOTW_COMPANION
+// The letters of a font of the game as the characters from `base` on, their capitals `size` times as tall as those of
+// the console's font. Without the file, or with a bad one, the console's font stays.
+bool Font::LoadPictures(const std::string& path, uint32_t base, float size)
+{
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const std::streamoff length = file.is_open() ? static_cast<std::streamoff>(file.tellg()) : 0;
+    std::vector<uint8_t> bytes(length > 0 ? static_cast<size_t>(length) : 0);
+    file.seekg(0);
+    PictureFont::Data data;
+    if (bytes.empty() || !file.read(reinterpret_cast<char*>(bytes.data()), length) || !PictureFont::Parse(bytes, data) ||
+        FT_Load_Char(m_Face, 'H', FT_LOAD_RENDER))
+    {
+        Log("FONT: the console's font stays, no letters in", path);
+        return false;
+    }
+    const float scale = size * static_cast<float>(m_Face->glyph->bitmap_top) / static_cast<float>(data.capital);
+    for (const auto& entry : data.glyphs)
+    {
+        const uint32_t character = base + entry.first;
+        m_Pictures[character] = {entry.second, scale};
+        // Already made from the console's font (the space)
+        const auto old = m_Characters.find(character);
+        if (old != m_Characters.end())
+        {
+            glDeleteTextures(1, &old->second.TextureID);
+            m_Characters.erase(old);
+        }
+    }
+    Log("FONT: letters of the game from " + path + ":", static_cast<int>(data.glyphs.size()));
+    return true;
+}
+
+bool Font::HasTitleLetter(char letter) const
+{
+    return m_Pictures.count(TitleBase + static_cast<unsigned char>(letter)) != 0;
+}
+
+bool Font::LoadPictureGlyph(uint32_t character)
+{
+    const auto picture = m_Pictures.find(character);
+    if (picture == m_Pictures.end())
+        return false;
+
+    const PictureFont::Glyph& glyph = picture->second.glyph;
+    const bool visible = !glyph.pixels.empty();
+    unsigned int texture = 0;
+    glActiveTexture(GL_TEXTURE0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, glyph.width, glyph.height, 0, GL_RED, GL_UNSIGNED_BYTE,
+                 visible ? glyph.pixels.data() : nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    if (visible) // the titles are drawn at a third of their size
+        glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, visible ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+
+    const auto scaled = [&](int value) { return static_cast<int>(std::lround(static_cast<float>(value) * picture->second.scale)); };
+    m_Characters.emplace(character, Character{
+        texture,
+        glm::ivec2(scaled(glyph.width), scaled(glyph.height)),
+        glm::ivec2(scaled(glyph.left), scaled(glyph.top)),
+        static_cast<unsigned int>(scaled(glyph.advance)) << 6
+    });
+    return true;
+}
+#endif
 
 int Font::Setup(const std::string& name, int pixels)
 {
@@ -187,6 +272,10 @@ bool Font::LoadGlyph(uint32_t character)
 {
     if (m_Characters.find(character) != m_Characters.end())
         return true;
+#ifdef BOTW_COMPANION
+    if (LoadPictureGlyph(character))
+        return true;
+#endif
 
     // A character the font does not have may be one of the buttons' symbols of the extension font
     FT_Face face = m_Face;
@@ -426,6 +515,9 @@ void Font::Destroy()
     for (const auto& entry : m_Characters)
         glDeleteTextures(1, &entry.second.TextureID);
     m_Characters.clear();
+#ifdef BOTW_COMPANION
+    m_Pictures.clear();
+#endif
     m_Mesh.Destroy();
     m_CharMesh.Destroy();
     if (m_ExtFace != nullptr)

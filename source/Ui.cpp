@@ -20,12 +20,12 @@ namespace Ui
     // zayr31: the colours BotW Compendium uses too (SwitchStyle); the panel and the bars let the map show through.
     namespace Colors
     {
-        const glm::vec4 Panel(0.045f, 0.065f, 0.08f, 0.90f);
+        const glm::vec4 Panel(SwitchStyle::MapPanel);
         const glm::vec4 Bar(SwitchStyle::BarRgb, 0.84f);
         const glm::vec4 Hairline(SwitchStyle::Hairline);
         const glm::vec4 RowOn(SwitchStyle::RowOn);
-        const glm::vec4 RowOff(1.0f, 1.0f, 1.0f, 0.07f);
-        const glm::vec4 Track(1.0f, 1.0f, 1.0f, 0.16f);
+        const glm::vec4 RowOff(SwitchStyle::Lift(0.07f));
+        const glm::vec4 Track(SwitchStyle::Lift(0.16f));
         const glm::vec3 Text(SwitchStyle::TextColor);
         const glm::vec3 TextDim(SwitchStyle::TextDim);
         const glm::vec3 Accent(SwitchStyle::Accent);
@@ -339,6 +339,7 @@ void Ui::PanelBackground()
 {
     Shapes().AddRect(Left(), Bottom(), Left() + PanelWidth, Top(), Colors::Panel);
     Shapes().AddRect(Left() + PanelWidth, Bottom(), Left() + PanelWidth + 1.0f, Top(), Colors::Hairline);
+    SwitchStyle::PanelFrame(Shapes(), Left(), Bottom() + FooterHeight, Left() + PanelWidth, Top(), 7.0f);
 }
 
 void Ui::ProgressBar(float left, float bottom, float width, float height, float fraction, const glm::vec3& color)
@@ -355,8 +356,9 @@ void Ui::ProgressBar(float left, float bottom, float width, float height, float 
         Shapes().AddRoundedRect(left, bottom, left + filled, bottom + height, radius, WithAlpha(color, 1.0f));
 }
 
-float Ui::CardHeader(TexturedQuad* icon, float iconHeight, const std::string& title, const std::string& subtitle)
+float Ui::CardHeader(TexturedQuad* icon, float iconHeight, const std::string& plainTitle, const std::string& subtitle)
 {
+    const std::string title = SwitchStyle::Title(Map::m_Font, plainTitle);
     const float left = PanelLeft();
     const float top = Top();
     float textLeft = left;
