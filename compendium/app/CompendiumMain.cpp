@@ -5,6 +5,7 @@
 // as free (or what the sale may use) and compute again. Nothing is ever written to the game's save.
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -692,7 +693,8 @@ namespace
         const int tabCount = companion ? 5 : 4;
         const int activeTab = companion ? g_section : app.tab;
         const float tabScale = 0.46f, tabBaseline = 36.0f, icon = 30.0f, iconGap = 5.0f, tabGap = 4.0f;
-        float pad = 12.0f;
+        // The companion has one more tab, with its icon: they are closer (0.1.7).
+        float pad = companion ? 8.0f : 12.0f;
         const float cap = SwitchStyle::CapHeight(*g_font, tabScale);
         auto contentW = [&](int i) {
             return Width(tabs[i], tabScale) + (Icons::HasUi(tabIcons[i]) ? icon + iconGap : 0.0f);
@@ -723,7 +725,7 @@ namespace
         statusW = StatusWidth(status);
 #endif
         auto room = [&]() {
-            return ScreenW - ((companion ? 12 : 24) + (title.empty() ? 0.0f : Width(title, 0.62f) + 16) + tabsW() + 12 + rupeesW + statusW + 16);
+            return ScreenW - ((companion ? 24 - pad : 24) + (title.empty() ? 0.0f : Width(title, 0.62f) + 16) + tabsW() + 12 + rupeesW + statusW + 16);
         };
         if (!source.empty() && !title.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
             title = "Compendium";
@@ -731,7 +733,7 @@ namespace
             source = companion && g_section == 0 ? g_mapSourceBrief : SourceText(app, true, dot, hasDot);
         // Only with many rupees and fairies: the tabs come closer before the source is left out.
         if (companion && !source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
-            pad = 8.0f;
+            pad = 5.0f;
         if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
             source.clear();
         float x = 24;
@@ -741,7 +743,7 @@ namespace
             x += Width(title, 0.62f) + 16;
         }
         else
-            x = 12;
+            x = 24 - pad; // the first title at 24
         for (int i = 0; i < tabCount; i++)
         {
             const float w = contentW(i) + 2 * pad;
@@ -814,6 +816,10 @@ namespace
                 hints.push_back({"X", "other needs", 3, app.countHidden ? 1 : 0});
         }
         hints.push_back({"+", "exit", 2});
+        if (g_section >= 0) // BotW Companion: with a capital, as in the map's footer (0.1.7)
+            for (Hint& h : hints)
+                if (!h.label.empty())
+                    h.label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(h.label[0])));
         return hints;
     }
 

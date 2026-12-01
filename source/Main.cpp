@@ -24,6 +24,7 @@
 #include "Log.h"
 #include "Measure.h"
 #ifdef BOTW_COMPANION
+#include "CompanionSettings.h"
 #include "CompendiumSection.h"
 #include "ImageViewer.h"
 #endif
@@ -116,6 +117,17 @@ static void MigrateLegacyKorokProgress()
     else
         Log("Migrated legacy Korok progress but could not remove legacy file");
 }
+
+#ifdef BOTW_COMPANION
+static_assert(CompanionSettings::Sections == CompendiumSection::Sections, "the same sections");
+static const char* const CompanionSettingsPath = "sdmc:/switch/botw-companion/settings.txt";
+
+// The photo full screen and the dialogs about the save are over everything, without sections.
+static bool OverTheSections()
+{
+    return Map::m_ImageViewer->IsOpen() || Map::m_NoSavefileDialog->m_IsOpen || Map::m_GameRunningDialog->m_IsOpen;
+}
+#endif
 
 static void ApplySettings(const SettingsIO::Settings& settings)
 {
@@ -264,7 +276,15 @@ int main()
 #ifdef BOTW_COMPANION
     // The single app (26/11): the map is the first section, the Compendium's tabs the others. Their header is on top.
     CompendiumSection::Init();
+    // It opens on the section it was closed on (0.1.7). On a tab, the save is still read by the map first, once for both.
     int section = 0;
+    {
+        std::ifstream companionSettings(CompanionSettingsPath);
+        if (companionSettings.is_open())
+            section = CompanionSettings::ReadSection(companionSettings);
+    }
+    const int firstSection = section;
+    Log("COMPANION: opened on section", section);
 #endif
 
     // Load settings if they exist. Legacy settings are immediately rewritten in the versioned format.
@@ -324,9 +344,7 @@ int main()
         glClear(GL_COLOR_BUFFER_BIT);
 
 #ifdef BOTW_COMPANION
-        // The photo full screen and the dialogs about the save stay over everything, without sections.
-        const bool fullScreen = Map::m_ImageViewer->IsOpen() || Map::m_NoSavefileDialog->m_IsOpen ||
-                                Map::m_GameRunningDialog->m_IsOpen;
+        const bool fullScreen = OverTheSections();
         if (!fullScreen)
             section = CompendiumSection::Switch(section, buttonsDown);
         // "-" reads everything again: on the map the map does it, and the tabs read when they are shown next.
@@ -384,7 +402,8 @@ int main()
 
         eglSwapBuffers(s_display, s_surface);
 #ifdef BOTW_COMPANION
-        CompendiumSection::AfterFrame(section);
+        // Not with a dialog about the save that may have opened in this very frame: a tab would read it too.
+        CompendiumSection::AfterFrame(OverTheSections() ? 0 : section);
 #endif
 
 #ifdef BOTW_DEBUG_GL
@@ -399,6 +418,14 @@ int main()
     Measure::Step("exit");
     Log("Exiting...");
 #ifdef BOTW_COMPANION
+    if (section != firstSection)
+    {
+        std::ofstream companionSettings(CompanionSettingsPath);
+        if (companionSettings.is_open() && CompanionSettings::WriteSection(companionSettings, section))
+            Log("COMPANION: saved section", section);
+        else
+            Log("COMPANION: the section could not be saved");
+    }
     CompendiumSection::Destroy();
 #endif
 

@@ -9,6 +9,8 @@
 #        nosave            the profile has no BotW save
 # HOSTVIEW_SAVE_DIR: a BotW save folder (with 0/game_data.sav ...), needed by every mode except nosave.
 # HOSTVIEW_SD_DIR:   optional folder copied into sdmc:/switch/botw-unexplored (icons/, map-hd/, settings.txt...).
+# HOSTVIEW_COMPANION_DIR: optional folder copied into sdmc:/switch/botw-companion (settings.txt); the BotW Companion's
+#                    settings.txt is copied to the output folder when it ends.
 # HOSTVIEW_SYSTEM_FONT: the console's font as a .ttf (the app asks the pl service for it), needed by every mode.
 # HOSTVIEW_FREE_MB:  the free memory the app is told it has, for the high-resolution map from the Album
 #                    (the running modes); without it the memory is "unknown" and every chunk is loaded.
@@ -38,6 +40,10 @@ if [[ -n "${HOSTVIEW_COMPENDIUM_DIR:-}" ]]; then
     mkdir -p "$RUN/sdmc:/switch/botw-compendium"
     cp -r "$HOSTVIEW_COMPENDIUM_DIR"/. "$RUN/sdmc:/switch/botw-compendium/"
 fi
+if [[ -n "${HOSTVIEW_COMPANION_DIR:-}" ]]; then
+    mkdir -p "$RUN/sdmc:/switch/botw-companion"
+    cp -r "$HOSTVIEW_COMPANION_DIR"/. "$RUN/sdmc:/switch/botw-companion/"
+fi
 case "$MODE" in
     closed)
         ln -s "$SAVE" "$RUN/save:" ;;
@@ -61,4 +67,5 @@ if ! HOSTVIEW_SCRIPT="$SCRIPT" HOSTVIEW_OUT="$OUTDIR" LIBGL_ALWAYS_SOFTWARE=1 "$
 fi
 cp "$APPDIR/log.txt" "$OUTDIR/log-${TAG:-$MODE}.txt" 2>/dev/null || true
 cp "$RUN/sdmc:/switch/botw-companion/log.txt" "$OUTDIR/log-companion-${TAG:-$MODE}.txt" 2>/dev/null || true
+cp "$RUN/sdmc:/switch/botw-companion/settings.txt" "$OUTDIR/settings-companion-${TAG:-$MODE}.txt" 2>/dev/null || true
 echo "screenshots: $(grep -c 'hostview: wrote' "$LOG" || true)   working folder: $RUN"
