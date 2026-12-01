@@ -400,38 +400,12 @@ float Ui::Paragraph(float top, const std::string& text, float scale, const glm::
     return top - size.y - 50.0f * scale;
 }
 
-std::string Ui::DistanceText(const glm::vec2& mapPosition)
+float Ui::Note(float top, const std::string& text)
 {
-    if (!SavefileIO::LoadedSavefile || !SavefileIO::CurrentState.hasPlayerPosition)
-        return std::string();
-
-    constexpr float MapScale = 0.25f;
-    const glm::vec2 player(SavefileIO::CurrentState.playerX * MapScale, -SavefileIO::CurrentState.playerZ * MapScale);
-    const glm::vec2 delta = mapPosition - player;
-    const float meters = glm::length(delta) / MapScale;
-
-    std::string text;
-    if (meters >= 1000.0f)
-    {
-        const int tenths = static_cast<int>(meters / 100.0f + 0.5f);
-        text = std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " km";
-    }
-    else
-        text = std::to_string(static_cast<int>(meters + 0.5f)) + " m";
-
-    if (meters >= 1.0f)
-    {
-        // North is up on the map; bearings grow clockwise.
-        static const char* names[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
-        float degrees = std::atan2(delta.x, delta.y) * 180.0f / 3.14159265f;
-        if (degrees < 0.0f)
-            degrees += 360.0f;
-        text += std::string(" ") + names[static_cast<int>((degrees + 22.5f) / 45.0f) % 8];
-    }
-    text += " ";
-    text += Localization::Get(SavefileIO::CurrentState.playerPositionIsLive ? Localization::Text::OfLink
-                                                                             : Localization::Text::OfLastSave);
-    return text;
+    const float left = PanelLeft(), baseline = top - 30.0f, indent = 14.0f;
+    const glm::vec2 size = Text(text, glm::vec2(left + indent, baseline), 0.40f, Colors::Text, ALIGN_LEFT, PanelInner() - indent);
+    Shapes().AddRoundedRect(left, baseline - size.y - 5.0f, left + 4.0f, baseline + 18.0f, 2.0f, WithAlpha(Colors::Warn, 1.0f));
+    return baseline - size.y - 20.0f;
 }
 
 void Ui::Coordinates(const glm::vec2& mapPosition)

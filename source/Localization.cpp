@@ -24,7 +24,6 @@ namespace
         "Y - mark as found", // MarkFound
         "Position", // Position
         "Found", // Found
-        "Not found", // NotFound
         "Object info", // ObjectInfo
         "Nearest missing", // NextMissing
         "Korok", // Korok
@@ -32,12 +31,10 @@ namespace
         "DLC Shrine", // DLCShrine
         "Location", // Location
         "Hinox", // Hinox
-        "Stone Talus", // StoneTalus
+        "Talus", // StoneTalus
         "Molduga", // Molduga
         "Map", // MapCompletion
         "Completed", // ShrineCompleted
-        "of Link", // OfLink
-        "of the last save", // OfLastSave
         "Open", // HintOpen
         "Nearest", // HintNearest
         "At aim", // HintAtAim
@@ -62,7 +59,6 @@ namespace
         "Chests left", // ChestsLeft
         "Marked as found by you", // MarkedByYou
         "Defeated", // Defeated
-        "Not defeated", // NotDefeated
         "Korok seed", // KorokSeed
         "Marked as found", // ToastMarked
         "Synced with the game", // ToastSynced
@@ -78,17 +74,32 @@ namespace
         "Rare materials", // MaterialChests
         "Treasure chest", // TreasureChest
         "Special chest", // SpecialChest
-        "Not opened", // NotOpened
         "Opened", // Opened
-        "Unlocks when its camp is cleared", // ChestEnemyCamp
-        "Shows up during a side quest", // ChestSideQuest
-        "Not there yet: shows up later", // ChestLater
-        "Something nearby makes it appear", // ChestNearby
-        "Buried in the ground", // ChestBuried
+        "Defeat the whole camp", // ChestEnemyCamp
+        "Complete all 120 shrines", // ChestShrines
+        "Defeat Master Kohga", // ChestKohga
+        "After Vah Ruta, talk to Dorephan", // ChestRuta
+        "After Vah Rudania, talk to Bludo", // ChestRudania
+        "After Vah Medoh, talk to Kaneli", // ChestMedoh
+        "After Vah Naboris, talk to Riju", // ChestNaboris
+        "Quest: Xenoblade Chronicles 2", // ChestCollaboration
+        "Defeat the Stalnox here", // ChestStalnox
+        "Break the cracked wall", // ChestWall
+        "Buried: use Magnesis", // ChestMagnesis
+        "Red", // RedHinox
+        "Blue", // BlueHinox
+        "Black", // BlackHinox
+        "Stalnox", // Stalnox
+        "Stalnox", // StalnoxAllDay
+        "Stone", // StoneTalusType
+        "Luminous", // LuminousTalus
+        "Rare", // RareTalus
+        "Igneo", // IgneoTalus
+        "Frost", // FrostTalus
+        "Only at night", // OnlyAtNight
         "Breakable walls", // Walls
         "Breakable wall", // BreakableWall
         "Broken", // Broken
-        "Not broken", // NotBroken
         "Towers", // Towers
         "Chests in shrines", // ShrineChests
         "Great Fairies", // GreatFairies
@@ -117,9 +128,7 @@ namespace
         "Tower", // Tower
         "Great Fairy Fountain", // GreatFairy
         "Activated", // TowerActivated
-        "Not activated", // TowerNotActivated
         "The fairy is awake", // FairyAwake
-        "The fairy sleeps", // FairyAsleep
         "You already have it: not opened", // ChestItemHad
         "The horse god is awake", // HorseGodAwake
         "The horse god sleeps", // HorseGodAsleep

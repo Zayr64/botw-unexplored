@@ -34,12 +34,6 @@ void KorokDialog::Render()
         top = Ui::StatusRow(top, Localization::Get(Map::IsManuallyMarked(Data::ObjectType::Korok, Map::m_Koroks[m_KorokIndex].m_ObjectData->hash)
                                                        ? Localization::Text::MarkedByYou : Localization::Text::Found),
                             Ui::Colors::Good);
-    else
-        top = Ui::StatusRow(top, Localization::Get(Localization::Text::NotFound), Ui::Colors::Warn, false);
-
-    const std::string distance = Ui::DistanceText(mapPosition);
-    if (!distance.empty())
-        top = Ui::Paragraph(top, distance, 0.40f, Ui::Colors::TextDim);
     top -= 8.0f;
 
     // The photo of the guide, as wide as the panel

@@ -1,5 +1,6 @@
 #include "ObjectInfo.h"
 
+#include "BossTypes.h"
 #include "Graphics/ShapeBatch.h"
 #include "Localization.h"
 #include "Legend.h"
@@ -73,8 +74,13 @@ void ObjectInfo::Render()
     float top = Ui::CardHeader(m_Icon, 40.0f, title, Map::NearestRankText());
 
     // A chest's name is what it holds ("Bomb Arrow x10"); until zayr18 it was hidden behind two presses of A.
+    // That of a Hinox or a Talus is its type (zayr39).
+    const Data::BossType boss = m_Type == Data::ObjectType::Hinox || m_Type == Data::ObjectType::Talus
+        ? Data::FindBossType(m_CompletionHash) : Data::BossType::Count;
     const std::string name = m_Chest != nullptr && m_Chest->item < Data::ChestItemNamesCount
-        ? std::string(Data::ChestItemNames[m_Chest->item]) : m_Name;
+        ? std::string(Data::ChestItemNames[m_Chest->item])
+        : boss != Data::BossType::Count
+        ? Localization::Get(static_cast<Text>(static_cast<int>(Text::RedHinox) + static_cast<int>(boss))) : m_Name;
     if (!name.empty())
         top = Ui::Paragraph(top, name, 0.50f, Ui::Colors::Gold) - 6.0f;
 
@@ -126,64 +132,48 @@ void ObjectInfo::Render()
                                : Ui::StatusRow(top, Localization::Get(Text::ChestsLeft), Ui::Colors::Warn, false);
         }
     }
-    else if (m_Chest != nullptr)
-    {
-        // Not opened, but its item is had already (an armor-group chest): nothing left in it
-        const bool opened = SavefileIO::IsChestOpened(m_Chest->hash);
-        const bool had = !opened && Data::GroupOf(m_Chest->contents) == Data::ChestGroup::Armor &&
-                         SavefileIO::HasChestItem(m_Chest->item);
-        top = had      ? Ui::StatusRow(top, Localization::Get(Text::ChestItemHad), Ui::Colors::Good)
-            : found    ? Ui::StatusRow(top, Localization::Get(Text::Opened), Ui::Colors::Good)
-                       : Ui::StatusRow(top, Localization::Get(Text::NotOpened), Ui::Colors::Warn, false);
-    }
-    else if (m_Type == Data::ObjectType::Tower)
-        top = found ? Ui::StatusRow(top, Localization::Get(Text::TowerActivated), Ui::Colors::Good)
-                    : Ui::StatusRow(top, Localization::Get(Text::TowerNotActivated), Ui::Colors::Warn, false);
     else if (m_Type == Data::ObjectType::GreatFairy)
     {
         // The spring of the horse god says so (it is not a fairy)
         static const uint32_t spring = ShrineFlags::Crc32("Location_MaronSpring");
         const bool horseGod = m_CompletionHash == spring;
-        top = found ? Ui::StatusRow(top, Localization::Get(horseGod ? Text::HorseGodAwake : Text::FairyAwake), Ui::Colors::Good)
-                    : Ui::StatusRow(top, Localization::Get(horseGod ? Text::HorseGodAsleep : Text::FairyAsleep),
-                                    Ui::Colors::Warn, false);
+        if (found)
+            top = Ui::StatusRow(top, Localization::Get(horseGod ? Text::HorseGodAwake : Text::FairyAwake), Ui::Colors::Good);
+        else if (horseGod)
+            top = Ui::StatusRow(top, Localization::Get(Text::HorseGodAsleep), Ui::Colors::Warn, false);
     }
-    else if (m_Type == Data::ObjectType::Location)
-        top = found ? Ui::StatusRow(top, Localization::Get(Text::Discovered), Ui::Colors::Good)
-                    : Ui::StatusRow(top, Localization::Get(Text::NotDiscovered), Ui::Colors::Warn, false);
-    else if (m_Type == Data::ObjectType::BreakableWall)
-        top = found ? Ui::StatusRow(top, Localization::Get(Text::Broken), Ui::Colors::Good)
-                    : Ui::StatusRow(top, Localization::Get(Text::NotBroken), Ui::Colors::Warn, false);
-    else
-        top = found ? Ui::StatusRow(top, Localization::Get(Text::Defeated), Ui::Colors::Good)
-                    : Ui::StatusRow(top, Localization::Get(Text::NotDefeated), Ui::Colors::Warn, false);
+    else if (found)
+    {
+        // zayr39: the map only shows what is missing, so a card does not say that it is (asked by the user); only that
+        // it was done meanwhile. The shrines and the quests above have more than one state to tell.
+        // Not opened, but its item is had already (an armor-group chest): nothing left in it
+        const bool had = m_Chest != nullptr && !SavefileIO::IsChestOpened(m_Chest->hash) &&
+                         Data::GroupOf(m_Chest->contents) == Data::ChestGroup::Armor &&
+                         SavefileIO::HasChestItem(m_Chest->item);
+        const Text done = had                                           ? Text::ChestItemHad
+                        : m_Chest != nullptr                            ? Text::Opened
+                        : m_Type == Data::ObjectType::Tower             ? Text::TowerActivated
+                        : m_Type == Data::ObjectType::Location          ? Text::Discovered
+                        : m_Type == Data::ObjectType::BreakableWall     ? Text::Broken
+                                                                        : Text::Defeated;
+        top = Ui::StatusRow(top, Localization::Get(done), Ui::Colors::Good);
+    }
 
-    const std::string distance = Ui::DistanceText(m_MapPosition);
-    if (!distance.empty())
-        top = Ui::Paragraph(top - 2.0f, distance, 0.40f, Ui::Colors::TextDim);
+    // zayr39: what to do to get to it, while it is missing. A chest that a flag makes says so only until it is there.
+    const auto toDo = [&](Text text) { top = Ui::Note(top, Localization::Get(text)); };
+    if (m_Chest != nullptr && !found)
+    {
+        const Data::ChestNote* note = Data::FindChestNote(m_Chest->hash);
+        if (m_Chest->flags & Data::ChestEnemyCamp)
+            toDo(Text::ChestEnemyCamp);
+        else if (note != nullptr && !(note->flag != 0 && SavefileIO::IsProgressFlagSet(note->flag)))
+            toDo(static_cast<Text>(static_cast<int>(Text::ChestShrines) + static_cast<int>(note->how)));
+    }
+    else if (boss == Data::BossType::Stalnox && !found)
+        toDo(Text::OnlyAtNight);
 
     if (m_Quest != nullptr && questStep < 0 && !m_Quest->description.empty())
         top = Ui::Paragraph(top - 4.0f, m_Quest->description, 0.36f, Ui::Colors::TextDim);
-
-    if (m_Chest != nullptr)
-    {
-        if (m_Chest->flags & Data::ChestEnemyCamp)
-            top = Ui::Paragraph(top, Localization::Get(Text::ChestEnemyCamp), 0.36f, Ui::Colors::TextDim);
-        // zayr38: what keeps the chest from being simply there, until it is done (opened, or its item had). One that
-        // comes later says so only until the save tells it is there.
-        const Data::ChestNote* note = found ? nullptr : Data::FindChestNote(m_Chest->hash);
-        if (note != nullptr)
-        {
-            if ((note->kinds & Data::ChestNoteLater) && !SavefileIO::IsProgressFlagSet(note->flag))
-                top = Ui::Paragraph(top, Localization::Get(m_Chest->flags & Data::ChestSideQuest ? Text::ChestSideQuest
-                                                                                                 : Text::ChestLater),
-                                    0.36f, Ui::Colors::TextDim);
-            if (note->kinds & Data::ChestNoteNearby)
-                top = Ui::Paragraph(top, Localization::Get(Text::ChestNearby), 0.36f, Ui::Colors::TextDim);
-            if (note->kinds & Data::ChestNoteBuried)
-                top = Ui::Paragraph(top, Localization::Get(Text::ChestBuried), 0.36f, Ui::Colors::TextDim);
-        }
-    }
 
     Ui::Coordinates(m_MapPosition);
 

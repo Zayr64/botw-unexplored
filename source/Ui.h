@@ -97,8 +97,8 @@ namespace Ui
     float StatusRow(float top, const std::string& text, const glm::vec3& dotColor, bool filled = true);
     // Text wrapped to the width of the panel.
     float Paragraph(float top, const std::string& text, float scale, const glm::vec3& color);
-    // "314 m NE of Link"; empty without a known position.
-    std::string DistanceText(const glm::vec2& mapPosition);
+    // The same with an amber bar beside it, away from the line above: what to do (chosen by the user, 01/12).
+    float Note(float top, const std::string& text);
     // "X -672  Z 1513" at the bottom of the panel.
     void Coordinates(const glm::vec2& mapPosition);
 }
