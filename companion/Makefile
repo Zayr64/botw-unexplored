@@ -44,7 +44,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 APP_TITLE	:=	BotW Companion
 APP_AUTHOR	:=	Zayr64
-APP_VERSION :=  0.2.3
+APP_VERSION :=  0.2.4
 
 TARGET		:=	botw-companion
 BUILD		:=	build
@@ -52,7 +52,7 @@ SOURCES		:=	../source ../source/Graphics ../compendium/source ../compendium/app
 DATA		:=	data
 INCLUDES	:=	../include ../source ../compendium/source ../compendium/app
 ROMFS		:=	../romfs
-ICON		:=	../icon.jpg
+ICON		:=	icon.jpg
 
 #---------------------------------------------------------------------------------
 # options for code generation
