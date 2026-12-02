@@ -314,6 +314,7 @@ namespace
         std::unique_ptr<ArmorPlan> armor;
         bool armorView = false;
         bool armorMissingOnly = false; // X there: only the pieces never had or not carried
+        int armorGroup = -2; // the companion's Armor tab: the group shown (ZL/ZR), an ArmorState, -1 all, -2 none yet
     };
 
     // Keeps the cursor in the list and the list's window on the cursor.
@@ -330,7 +331,7 @@ namespace
     // The list on the screen: the tab's, or the Reserve's armor view (4)
     int ListOf(const App& app)
     {
-        return app.tab == 1 && app.armorView ? 4 : app.tab;
+        return app.tab == 4 || (app.tab == 1 && app.armorView) ? 4 : app.tab;
     }
 
     // How far from the edges of a list its frame is, in the companion (0: no frame)
@@ -646,10 +647,10 @@ namespace
     }
 
 #ifdef BOTW_COMPANION
-    // The next Blood Moon and the fairies, beside the rupees and as them, in the header of every section (01/12, chosen
-    // by the user over a card in the map's corner and over a small window): the moon and the play until it (h:mm, red
-    // when it is tonight); then the three fairies of the game's limit, lit the ones in the pouch, and "+1" and up for
-    // the ones above it (chosen over "3/3" and over a number with three segments).
+    // The fairies, beside the rupees and as them, in the header of every section: the three of the game's limit, lit the
+    // ones in the pouch, and "+1" and up for the ones above it (chosen over "3/3" and over a number with three segments).
+    // From 0.1.4 to 0.2.2 the next Blood Moon was there too (the moon and the play until it); on 02/12 the user gave its
+    // room to the Armor tab. The moon's drawing stays, unused.
     struct StatusItem
     {
         bool moon;
@@ -675,13 +676,6 @@ namespace
     {
         const CompanionStatus::Status& s = CompanionStatus::Get();
         std::vector<StatusItem> items;
-        const bool tonight = s.moon.status == BloodMoon::Status::Tonight;
-        if (tonight || s.moon.status == BloodMoon::Status::Counting)
-        {
-            char clock[16];
-            std::snprintf(clock, sizeof(clock), "%d:%02d", s.moon.minutesOfPlay / 60, s.moon.minutesOfPlay % 60);
-            items.push_back({true, clock, tonight ? glm::vec3(1.0f, 0.45f, 0.40f) : TextColor});
-        }
         if (s.hasFairies)
         {
             const int above = s.fairies - CompanionStatus::FairyLimit;
@@ -723,15 +717,15 @@ namespace
         Rect(0, HeaderH, ScreenW, 1, Hairline);
         SwitchStyle::BarLine(*g_shapes, 0.0f, ScreenW, ScreenH - HeaderH);
         // Each tab with the icon of the game's pause menu for it (on the SD, from the dump; without it, the title
-        // alone): the pot of the dishes, the apple of the materials, a rupee, a skull.
+        // alone): the pot of the dishes, the apple of the materials, a rupee, a skull; for the armor (0.2.3), the shirt.
         const bool companion = g_section >= 0;
         const char* compendiumTabs[] = {"Dishes", "Reserve", "Sell", "EXP"};
         const char* compendiumIcons[] = {"tab-dishes", "tab-reserve", "tab-sell", "tab-exp"};
-        const char* companionTabs[] = {"Map", "Dishes", "Reserve", "Sell", "EXP"};
-        const char* companionIcons[] = {"tab-map", "tab-dishes", "tab-reserve", "tab-sell", "tab-exp"};
+        const char* companionTabs[] = {"Map", "Dishes", "Reserve", "Armor", "Sell", "EXP"};
+        const char* companionIcons[] = {"tab-map", "tab-dishes", "tab-reserve", "tab-armor", "tab-sell", "tab-exp"};
         const char* const* tabs = companion ? companionTabs : compendiumTabs;
         const char* const* tabIcons = companion ? companionIcons : compendiumIcons;
-        const int tabCount = companion ? 5 : 4;
+        const int tabCount = companion ? 6 : 4;
         const int activeTab = companion ? g_section : app.tab;
         const float tabScale = 0.46f, tabBaseline = 36.0f, icon = 30.0f, iconGap = 5.0f, tabGap = 4.0f;
         // The companion has one more tab, with its icon: they are closer (0.1.7).
@@ -854,18 +848,23 @@ namespace
             }
             if (app.tab == 2 && app.prizedFree > 0)
                 hints.push_back({"Y", app.sellPrized ? "valuable critters: sold" : "valuable critters: kept", 3});
-            if (app.tab == 1 && app.armor)
-                hints.push_back({"Y", app.armorView ? "materials" : "armor", 3});
-            if (app.tab == 1 && app.armorView)
-            {
 #ifdef BOTW_COMPANION
+            if (app.tab == 4)
+            {
+                hints.push_back({"ZL ZR", "group", 3});
                 if (ArmorOnMap(app))
                     hints.push_back({"A", "show on map", 3});
-#endif
-                hints.push_back({"X", "only missing", 3, app.armorMissingOnly ? 1 : 0});
             }
             else if (app.tab != 3)
                 hints.push_back({"X", "other needs", 3, app.countHidden ? 1 : 0});
+#else
+            if (app.tab == 1 && app.armor)
+                hints.push_back({"Y", app.armorView ? "materials" : "armor", 3});
+            if (app.tab == 1 && app.armorView)
+                hints.push_back({"X", "only missing", 3, app.armorMissingOnly ? 1 : 0});
+            else if (app.tab != 3)
+                hints.push_back({"X", "other needs", 3, app.countHidden ? 1 : 0});
+#endif
         }
         hints.push_back({"+", "exit", 2});
         if (g_section >= 0) // BotW Companion: with a capital, as in the map's footer (0.1.7)
@@ -1383,7 +1382,7 @@ namespace
         std::vector<int> lineOf(groupOf.size(), 0);
         for (size_t i = 0; i < groupOf.size(); i++)
         {
-            if (i == 0 || groupOf[i] != groupOf[i - 1])
+            if ((i == 0 || groupOf[i] != groupOf[i - 1]) && !titles[groupOf[i]].text.empty()) // a group may have no title
                 lines.push_back(-1 - groupOf[i]);
             lineOf[i] = static_cast<int>(lines.size());
             lines.push_back(static_cast<int>(i));
@@ -1702,11 +1701,80 @@ namespace
 
     // The pieces in the list's order: the groups in the order of ArmorState, a set's pieces together within a group. X
     // keeps those never had or not carried.
+    std::vector<const ArmorSource*> ArmorSourcesOf(const App& app, const ArmorPiece& p)
+    {
+        std::vector<const ArmorSource*> out;
+        if (app.armorData)
+            for (const ArmorSource& s : app.armorData->sources)
+                if (s.piece == p.hash)
+                    out.push_back(&s);
+        return out;
+    }
+
+    // How a piece to get is got, for the order of its group: 0 for sale (or made at the Ancient Oven), 1 in a chest, 2
+    // from a quest, 3 with an amiibo, 4 not known.
+    int ArmorWay(const App& app, const ArmorPiece& p)
+    {
+        int way = 4;
+        for (const ArmorSource* s : ArmorSourcesOf(app, p))
+            way = std::min(way, s->kind == ArmorKind::Shop || s->kind == ArmorKind::Oven      ? 0
+                              : s->kind == ArmorKind::Chest || s->kind == ArmorKind::Shrine  ? 1
+                              : s->kind == ArmorKind::Quest || s->kind == ArmorKind::Dlc     ? 2
+                              : s->kind == ArmorKind::Amiibo                                 ? 3
+                                                                                             : 4);
+        return way;
+    }
+
+    const char* ArmorWayTitle(int way)
+    {
+        static const char* titles[5] = {"For sale", "In a chest", "From a quest", "amiibo", "Not known"};
+        return titles[std::max(0, std::min(way, 4))];
+    }
+
+    // The companion's Armor tab shows one group at a time, ZL/ZR changing it (0.2.3: the whole list was too long, said
+    // the user; a list by group chosen over a grid on 02/12): the groups with pieces, in the order of ArmorState.
+    std::vector<int> ArmorGroups(const App& app)
+    {
+        std::vector<int> groups;
+        if (!app.armor)
+            return groups;
+        for (int s = 0; s < static_cast<int>(ArmorState::Count); s++)
+            for (const ArmorPiece& p : app.armor->pieces)
+                if (static_cast<int>(p.state) == s)
+                {
+                    groups.push_back(s);
+                    break;
+                }
+        return groups;
+    }
+
+    // The group shown: the one chosen while it has pieces, else the first.
+    int ArmorGroupOf(const App& app)
+    {
+        const std::vector<int> groups = ArmorGroups(app);
+        if (groups.empty())
+            return -1;
+        return std::find(groups.begin(), groups.end(), app.armorGroup) != groups.end() ? app.armorGroup : groups[0];
+    }
+
+    // The pieces in the list's order. The companion: those of the group shown, a set's pieces together; the pieces to get
+    // by how they are got. The BotW Compendium (the Reserve's view, Y): every group, X keeping those never had or not
+    // carried.
     std::vector<int> ArmorRows(const App& app)
     {
         std::vector<int> rows;
         if (!app.armor)
             return rows;
+#ifdef BOTW_COMPANION
+        const int group = ArmorGroupOf(app);
+        for (size_t i = 0; i < app.armor->pieces.size(); i++)
+            if (group < 0 || static_cast<int>(app.armor->pieces[i].state) == group)
+                rows.push_back(static_cast<int>(i));
+        if (group == static_cast<int>(ArmorState::Missing) || group == static_cast<int>(ArmorState::NotCarried))
+            std::stable_sort(rows.begin(), rows.end(), [&](int a, int b) {
+                return ArmorWay(app, app.armor->pieces[a]) < ArmorWay(app, app.armor->pieces[b]);
+            });
+#else
         for (int s = 0; s < static_cast<int>(ArmorState::Count); s++)
             for (size_t i = 0; i < app.armor->pieces.size(); i++)
             {
@@ -1715,6 +1783,7 @@ namespace
                     (!app.armorMissingOnly || st == ArmorState::Missing || st == ArmorState::NotCarried))
                     rows.push_back(static_cast<int>(i));
             }
+#endif
         return rows;
     }
 
@@ -1755,16 +1824,6 @@ namespace
     float ArmorStarsWidth(const ArmorPiece& p, float scale)
     {
         return p.MaxStars() * (Width("\xE2\x98\x85", scale) + 1);
-    }
-
-    std::vector<const ArmorSource*> ArmorSourcesOf(const App& app, const ArmorPiece& p)
-    {
-        std::vector<const ArmorSource*> out;
-        if (app.armorData)
-            for (const ArmorSource& s : app.armorData->sources)
-                if (s.piece == p.hash)
-                    out.push_back(&s);
-        return out;
     }
 
     const ArmorPiece* SelectedArmor(const App& app)
@@ -1928,28 +1987,65 @@ namespace
                       HeaderH + 14) +
             14;
         const float bottom = ScreenH - FooterH;
+        float listTop = top;
+#ifdef BOTW_COMPANION
+        // The groups, a chip each, the one shown lit; ZL/ZR change it
+        {
+            static const char* chips[static_cast<int>(ArmorState::Count)] = {"Upgrade now", "Need materials", "Need a fairy",
+                                                                             "Missing", "Not carried", "Complete"};
+            const int shown = ArmorGroupOf(app);
+            float x = 24;
+            for (int g : ArmorGroups(app))
+            {
+                int n = 0;
+                for (const ArmorPiece& p : plan.pieces)
+                    n += static_cast<int>(p.state) == g;
+                const std::string label = std::string(chips[g]) + "  " + std::to_string(n);
+                const float w = Width(label, SmallText) + 24;
+                RoundRect(x, top, w, 32, 16, g == shown ? SwitchStyle::Lift(0.16f) : CardColor);
+                Text(label, x + 12, top + 22, SmallText, g == shown ? Gold : TextDim);
+                x += w + 6;
+            }
+            listTop = top + 32 + 12;
+        }
+#endif
         const std::vector<int> rows = ArmorRows(app);
         if (rows.empty())
         {
             app.visible[4] = 0;
-            Text(app.armorMissingOnly ? "Every piece is had and carried." : "No armor in cook-data.txt.", 28, top + 40, 0.40f,
-                 TextDim, ALIGN_LEFT, ScreenW - 56);
+            Text(app.armorMissingOnly ? "Every piece is had and carried." : "No armor in cook-data.txt.", 28, listTop + 40,
+                 0.40f, TextDim, ALIGN_LEFT, ScreenW - 56);
             return;
         }
-        int counts[static_cast<int>(ArmorState::Count)] = {};
         std::vector<int> groupOf;
+        std::vector<GroupTitle> titles;
+#ifdef BOTW_COMPANION
+        // One group: its pieces with no title over them (the chip says it); those to get under how they are got.
+        const int shown = ArmorGroupOf(app);
+        const bool byWay = shown == static_cast<int>(ArmorState::Missing) || shown == static_cast<int>(ArmorState::NotCarried);
+        int ways[5] = {};
+        for (int i : rows)
+        {
+            const int g = byWay ? ArmorWay(app, plan.pieces[i]) : 0;
+            ways[g]++;
+            groupOf.push_back(g);
+        }
+        for (int w = 0; w < 5; w++)
+            titles.push_back({byWay ? std::string(ArmorWayTitle(w)) + "   " + std::to_string(ways[w]) : std::string(), TextDim});
+#else
+        int counts[static_cast<int>(ArmorState::Count)] = {};
         for (int i : rows)
         {
             const int g = static_cast<int>(plan.pieces[i].state);
             counts[g]++;
             groupOf.push_back(g);
         }
-        std::vector<GroupTitle> titles;
         for (int g = 0; g < static_cast<int>(ArmorState::Count); g++)
             titles.push_back({std::string(ArmorStateTitle(static_cast<ArmorState>(g))) + "   " + std::to_string(counts[g]),
                               ArmorStateColor(static_cast<ArmorState>(g))});
+#endif
         const float listW = ListWidth();
-        GroupedList(app, 4, groupOf, titles, top, bottom, [&](int i, float ry) {
+        GroupedList(app, 4, groupOf, titles, listTop, bottom, [&](int i, float ry) {
             const ArmorPiece& p = plan.pieces[rows[i]];
             const bool had = p.now >= 0;
             Icons::Item(p.levels[0]->name, 20, ry + 4, 26, had ? glm::vec4(1.0f) : glm::vec4(1.0f, 1.0f, 1.0f, 0.5f));
@@ -1958,7 +2054,7 @@ namespace
             if (p.MaxStars() > 0)
                 ArmorStars(p, listW - 26 - starsW + 10, ry + 23, 0.34f);
         });
-        ArmorDetail(app, plan.pieces[rows[app.cursor[4]]], listW + 32, top, ScreenW - listW - 64);
+        ArmorDetail(app, plan.pieces[rows[app.cursor[4]]], listW + 32, listTop, ScreenW - listW - 64);
     }
 
     struct SellLine
@@ -2243,6 +2339,7 @@ namespace
         {
         case 0: return static_cast<int>(app.goals.size());
         case 1: return app.armorView ? static_cast<int>(ArmorRows(app).size()) : static_cast<int>(app.rows.size());
+        case 4: return static_cast<int>(ArmorRows(app).size());
         case 2: return static_cast<int>(SellLines(app).size());
         default: return static_cast<int>(app.levelRows.size());
         }
@@ -2356,14 +2453,25 @@ namespace
         if ((down & HidNpadButton_A) && app.tab == 0)
             app.dishPage = app.dishPage ? 0 : 1;
         // X and Y change what counts as free: the dishes and the sale are computed again, after a frame that says so.
-        // The Reserve: Y between the materials and the armor; in the armor, X keeps only what is missing and A shows on the
-        // map where the selected piece is got.
+#ifdef BOTW_COMPANION
+        // The Armor tab (0.2.3): ZL/ZR change the group shown; A shows on the map where the selected piece is got.
+        if (app.tab == 4 && app.armor && (down & (HidNpadButton_ZL | HidNpadButton_ZR)))
+        {
+            const std::vector<int> groups = ArmorGroups(app);
+            const int n = static_cast<int>(groups.size());
+            const int at = static_cast<int>(std::find(groups.begin(), groups.end(), ArmorGroupOf(app)) - groups.begin());
+            if (n > 0)
+                app.armorGroup = groups[((at + ((down & HidNpadButton_ZR) ? 1 : -1)) % n + n) % n];
+            app.cursor[4] = app.scroll[4] = 0;
+        }
+        if ((down & HidNpadButton_A) && app.tab == 4)
+            ArmorShowOnMap(app);
+        if ((down & HidNpadButton_X) && app.tab != 3 && app.tab != 4)
+        {
+#else
+        // The Reserve: Y between the materials and the armor; there X keeps only what is missing.
         if ((down & HidNpadButton_Y) && app.tab == 1 && app.armor)
             app.armorView = !app.armorView;
-#ifdef BOTW_COMPANION
-        if ((down & HidNpadButton_A) && app.tab == 1 && app.armorView)
-            ArmorShowOnMap(app);
-#endif
         if ((down & HidNpadButton_X) && app.tab == 1 && app.armorView)
         {
             app.armorMissingOnly = !app.armorMissingOnly;
@@ -2371,6 +2479,7 @@ namespace
         }
         else if ((down & HidNpadButton_X) && app.tab != 3)
         {
+#endif
             app.countHidden = !app.countHidden;
             app.computing = true;
         }
@@ -2401,7 +2510,7 @@ namespace
                 Message(app.error, Warn);
             else if (app.tab == 0)
                 DishesTab(app);
-            else if (app.tab == 1 && app.armorView && app.armor)
+            else if ((app.tab == 4 || (app.tab == 1 && app.armorView)) && app.armor)
                 ArmorTab(app);
             else if (app.tab == 1)
                 ReserveTab(app);
@@ -2448,6 +2557,7 @@ namespace
         fresh.sellPrized = r.app.sellPrized;
         fresh.armorView = r.app.armorView;
         fresh.armorMissingOnly = r.app.armorMissingOnly;
+        fresh.armorGroup = r.app.armorGroup;
         for (int t = 0; t < 5; t++)
         {
             fresh.cursor[t] = r.app.cursor[t];
@@ -2505,6 +2615,16 @@ void CompendiumSection::Destroy()
     StopDrawing();
 }
 
+namespace
+{
+    // The tab of each section: the Armor tab (4, 0.2.3) is shown after the Reserve.
+    int SectionTab(int section)
+    {
+        static const int tabs[CompendiumSection::Sections] = {0, 0, 1, 4, 2, 3};
+        return tabs[std::max(0, std::min(section, CompendiumSection::Sections - 1))];
+    }
+}
+
 int CompendiumSection::Switch(int section, u64 down)
 {
     if (down & HidNpadButton_R)
@@ -2526,7 +2646,7 @@ void CompendiumSection::Frame(int section, u64 down, u64 held, const std::string
     const bool content = section > 0;
     if (content)
     {
-        r.app.tab = section - 1;
+        r.app.tab = SectionTab(section);
         TabInput(r, down, held, false);
     }
     TabFrame(r, content);

@@ -14,7 +14,7 @@
 // Built without BOTW_COMPANION, CompendiumMain.cpp keeps its own main() and is the BotW Compendium as before.
 namespace CompendiumSection
 {
-    constexpr int Sections = 5; // 0 the map, 1 to 4 the Compendium's tabs
+    constexpr int Sections = 6; // 0 the map, then Dishes, Reserve, Armor (0.2.3), Sell and EXP
 
     // After EGL: the font, the shapes and the icons of the tabs. Nothing is read yet: the save and the cooking wait for
     // the first visit to a tab, so the map opens as fast as before.

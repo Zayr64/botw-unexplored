@@ -97,6 +97,8 @@ namespace Ui
     float StatusRow(float top, const std::string& text, const glm::vec3& dotColor, bool filled = true);
     // Text wrapped to the width of the panel.
     float Paragraph(float top, const std::string& text, float scale, const glm::vec3& color);
+    // A picture in a box on the left and a name beside it, gold (a chest's item, 0.2.3). Returns the y under them.
+    float PictureAndName(TexturedQuad* picture, float top, const std::string& name);
     // The same with an amber bar beside it, away from the line above: what to do (chosen by the user, 01/12).
     float Note(float top, const std::string& text);
     // "X -672  Z 1513" at the bottom of the panel.

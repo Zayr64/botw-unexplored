@@ -7,7 +7,7 @@
 // with a newer version of that file it would read none of them and stop saving them.
 namespace CompanionSettings
 {
-    constexpr int Sections = 5; // the map, Dishes, Reserve, Sell, EXP
+    constexpr int Sections = 6; // the map, Dishes, Reserve, Armor (0.2.3), Sell, EXP
 
     // The section the app was closed on; the map (0) when it is not there or not known.
     int ReadSection(std::istream& input);

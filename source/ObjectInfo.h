@@ -29,6 +29,7 @@ public:
 
 private:
     TexturedQuad* m_Icon = nullptr;
+    TexturedQuad* m_Picture = nullptr; // what a chest holds (0.2.3), from the Compendium's icons on the SD
     const Data::Chest* m_Chest = nullptr;
     const QuestMap::Entry* m_Quest = nullptr;
     glm::vec2 m_MapPosition = glm::vec2(0.0f);

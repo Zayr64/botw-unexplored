@@ -29,12 +29,13 @@ int main()
     // Without a section, or with one it does not know: the map.
     assert(Read("") == 0);
     assert(Read("section=") == 0);
-    assert(Read("section=armor\n") == 0);
+    assert(Read("section=armor\n") == 3); // 0.2.3
+    assert(Read("section=amor\n") == 0);
     assert(Read("section=reserve and more\n") == 0);
     assert(Read("section=2\n") == 0);
     // Other lines are left out; a file edited on a PC, or without the last end of line, is read too.
-    assert(Read("skin=sheikah\nsection=exp\nother\n") == 4);
-    assert(Read("section=sell\r\n") == 3);
+    assert(Read("skin=sheikah\nsection=exp\nother\n") == 5);
+    assert(Read("section=sell\r\n") == 4);
     assert(Read("section=dishes") == 1);
 
     // Not a section, or a file that cannot be written.

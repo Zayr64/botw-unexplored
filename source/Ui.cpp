@@ -402,6 +402,23 @@ float Ui::Paragraph(float top, const std::string& text, float scale, const glm::
     return top - size.y - 50.0f * scale;
 }
 
+float Ui::PictureAndName(TexturedQuad* picture, float top, const std::string& name)
+{
+    const float left = PanelLeft(), box = 88.0f, inner = 76.0f;
+    Shapes().AddRoundedRect(left, top - box, left + box, top, SwitchStyle::Corner(10.0f), SwitchStyle::Lift(0.06f));
+    picture->m_ProjectionMatrix = Projection();
+    picture->m_ViewMatrix = nullptr;
+    picture->m_Scale = inner / static_cast<float>(std::max(picture->m_Texture->m_Width, picture->m_Texture->m_Height));
+    picture->m_Position = glm::vec2(left + box * 0.5f, top - box * 0.5f);
+    // The name beside it, in the middle of the box's height when it is short
+    const float textLeft = left + box + 16.0f, width = PanelInner() - box - 16.0f, scale = 0.46f;
+    const int lines = std::max(1, std::min(3, LineCount(name, scale, width)));
+    const float lineH = 50.0f * scale;
+    const float baseline = top - box * 0.5f + lines * lineH * 0.5f - CapHeightPerScale * scale;
+    Text(name, glm::vec2(textLeft, baseline), scale, Colors::Gold, ALIGN_LEFT, width);
+    return top - box - 14.0f;
+}
+
 float Ui::Note(float top, const std::string& text)
 {
     const float left = PanelLeft(), baseline = top - 30.0f, indent = 14.0f;

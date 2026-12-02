@@ -1,5 +1,7 @@
 #include "ObjectInfo.h"
 
+#include <unistd.h>
+
 #include "BossTypes.h"
 #include "Graphics/ShapeBatch.h"
 #include "Localization.h"
@@ -28,6 +30,20 @@ void ObjectInfo::SetObject(Data::ObjectType type, uint32_t completionHash, const
 
     delete m_Icon;
     m_Icon = nullptr;
+    delete m_Picture;
+    m_Picture = nullptr;
+    // A chest's item: its picture, when the SD has it (the BotW Compendium's icons; gen_companion_icons.py adds the
+    // chests' items to them)
+    if (chest != nullptr && chest->item < Data::ChestItemActorsCount && Data::ChestItemActors[chest->item][0] != '\0')
+    {
+        const std::string path = std::string("sdmc:/switch/botw-compendium/icons/items/") + Data::ChestItemActors[chest->item] +
+                                 ".png";
+        if (access(path.c_str(), R_OK) == 0)
+        {
+            m_Picture = new TexturedQuad();
+            m_Picture->Create(path);
+        }
+    }
     // A chest shows the icon of its group (that of an enemy camp, when picked as a camp, the camp's); a quest in
     // progress, the icon of those
     const bool questActive = quest != nullptr &&
@@ -91,7 +107,9 @@ void ObjectInfo::Render()
         ? Localization::Get(static_cast<Text>(
               static_cast<int>(Text::RedLynel) +
               static_cast<int>(Data::LynelTypeAt(*lynel, SavefileIO::CurrentState.enemyLevel)))) : m_Name;
-    if (!name.empty())
+    if (!name.empty() && m_Picture && m_Picture->m_Texture && m_Picture->m_Texture->m_Height > 0)
+        top = Ui::PictureAndName(m_Picture, top, name) - 6.0f; // 0.2.3: the item's picture, as in the game's pouch
+    else if (!name.empty())
         top = Ui::Paragraph(top, name, 0.50f, Ui::Colors::Gold) - 6.0f;
 
     // What was done and what is left, one line each
@@ -191,6 +209,8 @@ void ObjectInfo::Render()
     Ui::FlushShapes();
     if (m_Icon && m_Icon->m_Texture)
         m_Icon->Render();
+    if (m_Picture && m_Picture->m_Texture)
+        m_Picture->Render();
 }
 
 bool ObjectInfo::IsPositionOn(const glm::vec2& position) const
@@ -207,4 +227,5 @@ glm::vec2 ObjectInfo::GetMapPosition() const
 ObjectInfo::~ObjectInfo()
 {
     delete m_Icon;
+    delete m_Picture;
 }

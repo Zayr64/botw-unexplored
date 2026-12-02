@@ -149,5 +149,9 @@ int main()
         assert(Data::FindChestNote(459770655u) == nullptr);  // the one of the start of the game
         assert(Data::FindChestNote(0u) == nullptr);
     }
+    // Each item has the actor of its chests, for its picture on the chest's card (0.2.3)
+    assert(Data::ChestItemActorsCount == Data::ChestItemNamesCount);
+    for (int i = 0; i < Data::ChestItemActorsCount; i++)
+        assert(Data::ChestItemActors[i][0] != '\0');
     return 0;
 }
