@@ -40,6 +40,7 @@
 #include "SaveSource.h"
 #include "Search.h"
 #include "Level.h"
+#include "Armor.h"
 
 using namespace Compendium;
 
@@ -94,6 +95,11 @@ namespace
     std::string g_mapSource, g_mapSourceBrief;
     glm::vec3 g_mapDot(0.0f);
     bool g_mapHasDot = false;
+#ifdef BOTW_COMPANION
+    // A on a piece of the armor view: the places where it is got, for the map (CompendiumSection::TakeMapRequest)
+    std::vector<glm::vec2> g_placeRequest;
+    std::vector<std::string> g_placeLabels;
+#endif
     glm::mat4 g_projection(1.0f);
     glm::mat4 g_identity(1.0f);
 
@@ -293,15 +299,21 @@ namespace
         bool sellPrized = false; // the sale also cooks the critters of yellow hearts and extra stamina
         int prizedFree = 0;      // how many of those critters are free
         int tab = 0;
-        int cursor[4] = {0, 0, 0, 0};
-        int scroll[4] = {0, 0, 0, 0};
-        int visible[4] = {0, 0, 0, 0}; // rows the tab's list shows at once (0: no scrolling list), for Left/Right
+        // One list per tab, and the Reserve's armor view (4: ListOf)
+        int cursor[5] = {0, 0, 0, 0, 0};
+        int scroll[5] = {0, 0, 0, 0, 0};
+        int visible[5] = {0, 0, 0, 0, 0}; // rows the list shows at once (0: no scrolling list), for Left/Right
         bool loading = true;           // the save is still being read
         bool computing = false;        // X or Y was pressed: the dishes are cooked again after this frame
         std::string error;
         int evaluated = 0;
         int dishPage = 0; // the Dishes tab with room for one dish: 0 the first (best), 1 the other (A)
         int gridColumns = 0; // EXP: the enemies are tiles, Up/Down a row of this many, Left/Right one
+        // The Reserve's armor view (Y, 0.2.2): every piece and where to get it, from cook-data's ARMORSRC lines
+        std::unique_ptr<ArmorData> armorData;
+        std::unique_ptr<ArmorPlan> armor;
+        bool armorView = false;
+        bool armorMissingOnly = false; // X there: only the pieces never had or not carried
     };
 
     // Keeps the cursor in the list and the list's window on the cursor.
@@ -313,6 +325,12 @@ namespace
         if (cursor >= scroll + visible)
             scroll = cursor - visible + 1;
         scroll = std::max(0, std::min(scroll, rows - visible));
+    }
+
+    // The list on the screen: the tab's, or the Reserve's armor view (4)
+    int ListOf(const App& app)
+    {
+        return app.tab == 1 && app.armorView ? 4 : app.tab;
     }
 
     // How far from the edges of a list its frame is, in the companion (0: no frame)
@@ -531,6 +549,19 @@ namespace
         app.plan.reset(new ReservePlan());
         PlanReserve(*app.cook, *app.reserve, app.save, app.pouch.data(), app.pouchCount, *app.plan);
         Measure::Step("reserve planned");
+        app.armorData.reset(new ArmorData());
+        if (!app.armorData->Load(text.data(), text.size(), error, sizeof(error)))
+        {
+            app.error = std::string("cook-data.txt: ") + error;
+            return false;
+        }
+        app.armor.reset(new ArmorPlan());
+        PlanArmor(*app.reserve, app.save, app.pouch.data(), app.pouchCount, app.plan->fairies, *app.armor);
+        Log("Armor: pieces:", static_cast<int>(app.armor->pieces.size()));
+        Log("Armor: had:", app.armor->had);
+        Log("Armor: ready now:", app.armor->ready);
+        Log("Armor: ready at once:", app.armor->readyAtOnce);
+        Log("Armor: sources:", static_cast<int>(app.armorData->sources.size()));
         {
             std::unique_ptr<LevelData> level(new LevelData());
             char levelError[160] = {};
@@ -802,6 +833,7 @@ namespace
     };
 
     std::string DishToggleHint(const App& app);
+    bool ArmorOnMap(const App& app);
 
     // What the buttons do right now: only the ones that do something on this tab and on the selected row.
     std::vector<Hint> Hints(const App& app)
@@ -811,7 +843,7 @@ namespace
         {
             hints.push_back({"L R", g_section >= 0 ? "section" : "tab", 1});
             hints.push_back({app.tab == 3 ? "Up/Down Left/Right" : "Up/Down", "move", 0});
-            if (app.visible[app.tab] > 0 && RowCount(app) > app.visible[app.tab])
+            if (app.visible[ListOf(app)] > 0 && RowCount(app) > app.visible[ListOf(app)])
                 hints.push_back({"Left/Right", "page", 2});
             if (app.tab == 0)
             {
@@ -822,7 +854,17 @@ namespace
             }
             if (app.tab == 2 && app.prizedFree > 0)
                 hints.push_back({"Y", app.sellPrized ? "valuable critters: sold" : "valuable critters: kept", 3});
-            if (app.tab != 3)
+            if (app.tab == 1 && app.armor)
+                hints.push_back({"Y", app.armorView ? "materials" : "armor", 3});
+            if (app.tab == 1 && app.armorView)
+            {
+#ifdef BOTW_COMPANION
+                if (ArmorOnMap(app))
+                    hints.push_back({"A", "show on map", 3});
+#endif
+                hints.push_back({"X", "only missing", 3, app.armorMissingOnly ? 1 : 0});
+            }
+            else if (app.tab != 3)
                 hints.push_back({"X", "other needs", 3, app.countHidden ? 1 : 0});
         }
         hints.push_back({"+", "exit", 2});
@@ -1655,6 +1697,270 @@ namespace
         ReserveDetail(app, items[app.cursor[1]], listW + 32, top, ScreenW - listW - 64);
     }
 
+    // ---- The armor view of the Reserve (Y; 0.2.2, the list chosen by the user on 01/12 among three layouts): every piece
+    // in groups by what can be done with it, and beside the list the selected piece: its next level, or where to get it.
+
+    // The pieces in the list's order: the groups in the order of ArmorState, a set's pieces together within a group. X
+    // keeps those never had or not carried.
+    std::vector<int> ArmorRows(const App& app)
+    {
+        std::vector<int> rows;
+        if (!app.armor)
+            return rows;
+        for (int s = 0; s < static_cast<int>(ArmorState::Count); s++)
+            for (size_t i = 0; i < app.armor->pieces.size(); i++)
+            {
+                const ArmorState st = app.armor->pieces[i].state;
+                if (static_cast<int>(st) == s &&
+                    (!app.armorMissingOnly || st == ArmorState::Missing || st == ArmorState::NotCarried))
+                    rows.push_back(static_cast<int>(i));
+            }
+        return rows;
+    }
+
+    const char* ArmorStateTitle(ArmorState s)
+    {
+        switch (s)
+        {
+        case ArmorState::UpgradeNow: return "Upgrade now";
+        case ArmorState::Short: return "Short of materials";
+        case ArmorState::NeedsFairy: return "Needs another Great Fairy";
+        case ArmorState::Missing: return "Missing";
+        case ArmorState::NotCarried: return "Had, not carried";
+        default: return "Complete";
+        }
+    }
+
+    glm::vec3 ArmorStateColor(ArmorState s)
+    {
+        switch (s)
+        {
+        case ArmorState::UpgradeNow: return Good;
+        case ArmorState::Short: return Warn;
+        case ArmorState::Missing: return TextColor;
+        case ArmorState::Complete: return Gold;
+        default: return TextDim;
+        }
+    }
+
+    // A star for each level above the first: gold up to the best level had, dim after. Returns the x after them.
+    float ArmorStars(const ArmorPiece& p, float x, float baseline, float scale)
+    {
+        const std::string star = "\xE2\x98\x85";
+        for (int k = 0; k < p.MaxStars(); k++)
+            x = Text(star, x, baseline, scale, k < p.ever ? Gold : glm::vec3(0.36f, 0.34f, 0.30f)) + 1;
+        return x;
+    }
+
+    float ArmorStarsWidth(const ArmorPiece& p, float scale)
+    {
+        return p.MaxStars() * (Width("\xE2\x98\x85", scale) + 1);
+    }
+
+    std::vector<const ArmorSource*> ArmorSourcesOf(const App& app, const ArmorPiece& p)
+    {
+        std::vector<const ArmorSource*> out;
+        if (app.armorData)
+            for (const ArmorSource& s : app.armorData->sources)
+                if (s.piece == p.hash)
+                    out.push_back(&s);
+        return out;
+    }
+
+    const ArmorPiece* SelectedArmor(const App& app)
+    {
+        const std::vector<int> rows = ArmorRows(app);
+        if (rows.empty())
+            return nullptr;
+        return &app.armor->pieces[rows[std::max(0, std::min(app.cursor[4], static_cast<int>(rows.size()) - 1))]];
+    }
+
+    // Whether A has somewhere to go: a piece to get with a place on the map.
+    bool ArmorOnMap(const App& app)
+    {
+        const ArmorPiece* p = SelectedArmor(app);
+        if (!p || (p->state != ArmorState::Missing && p->state != ArmorState::NotCarried))
+            return false;
+        for (const ArmorSource* s : ArmorSourcesOf(app, *p))
+            if (s->pointCount > 0)
+                return true;
+        return false;
+    }
+
+#ifdef BOTW_COMPANION
+    // A: the map, at the place nearest Link where the piece is got (Map::ShowPlace picks it), with the source in a toast.
+    void ArmorShowOnMap(const App& app)
+    {
+        const ArmorPiece* p = SelectedArmor(app);
+        if (!ArmorOnMap(app))
+            return;
+        g_placeRequest.clear();
+        g_placeLabels.clear();
+        for (const ArmorSource* s : ArmorSourcesOf(app, *p))
+            for (int k = 0; k < s->pointCount; k++)
+            {
+                g_placeRequest.push_back(glm::vec2(s->x[k], s->z[k]));
+                g_placeLabels.push_back(std::string(NameOf(app, p->hash)) + ": " + s->text);
+            }
+    }
+#endif
+
+    void ArmorDetail(const App& app, const ArmorPiece& p, float x, float top, float width)
+    {
+        float y = top;
+        RoundRect(x, y, 104, 104, 12, CardColor);
+        Icons::Item(p.levels[0]->name, x + 8, y + 8, 88, p.now < 0 ? glm::vec4(1.0f, 1.0f, 1.0f, 0.5f) : glm::vec4(1.0f));
+        std::vector<std::string> nameLines = Wrap(NameOf(app, p.hash), 0.48f, width - 124);
+        if (nameLines.size() > 2)
+            nameLines.resize(2);
+        float ny = y + 30;
+        for (const std::string& line : nameLines)
+        {
+            Text(Fit(line, 0.48f, width - 124), x + 122, ny, 0.48f, TextColor);
+            ny += 27;
+        }
+        static const char* slots[3] = {"Head", "Body", "Legs"};
+        const char* effect = app.armorData ? app.armorData->Effect(p.hash) : "";
+        Text(Fit(effect[0] ? std::string(slots[p.slot]) + " \xC2\xB7 " + effect : std::string(slots[p.slot]), SmallText,
+                 width - 124),
+             x + 122, ny - 1, SmallText, TextDim);
+        if (p.MaxStars() > 0)
+            ArmorStars(p, x + 122, ny + 32, 0.48f);
+        y = std::max(y + 104, ny + 32) + 34;
+
+        const std::string next = "\xE2\x98\x85" + std::to_string(p.now + 1);
+        std::string state;
+        switch (p.state)
+        {
+        case ArmorState::UpgradeNow: state = "Ready for " + next; break;
+        case ArmorState::Short: state = next + ": short of materials"; break;
+        case ArmorState::NeedsFairy: state = next + " needs another Great Fairy"; break;
+        case ArmorState::Missing: state = "Missing"; break;
+        case ArmorState::NotCarried: state = "Had, not carried now"; break;
+        default: state = p.MaxStars() > 0 ? "All stars" : "No upgrades"; break;
+        }
+        Text(state, x, y, 0.42f, ArmorStateColor(p.state));
+        if (p.sharesMaterials)
+        {
+            y += 26;
+            Text("Shares materials with other ready pieces", x, y, SmallText, TextDim);
+        }
+
+        // A material: its picture, name and "have/need"
+        const auto material = [&](uint32_t item, int32_t need) {
+            const MaterialPlan* m = app.plan->Find(item);
+            const int32_t have = m ? m->have : 0;
+            Icons::Item(ActorName(app, item), x, y - 22, 26);
+            Text(Fit(NameOf(app, item), 0.38f, width - 140), x + 38, y, 0.38f, TextColor);
+            Text(Number(have) + "/" + Number(need), x + width, y, 0.38f, have >= need ? Good : Warn, ALIGN_RIGHT);
+        };
+        if (p.state == ArmorState::UpgradeNow || p.state == ArmorState::Short || p.state == ArmorState::NeedsFairy)
+        {
+            y += 14;
+            const ArmorEntry& level = *p.levels[p.now + 1];
+            for (int k = 0; k < level.ingredientCount && y + 46 < ScreenH - FooterH; k++)
+            {
+                if (app.reserve->FindArmor(level.ingredients[k]))
+                    continue;
+                y += 32;
+                material(level.ingredients[k], level.amounts[k]);
+            }
+            return;
+        }
+        if (p.state != ArmorState::Missing && p.state != ArmorState::NotCarried)
+            return;
+        // Where it is got: who on a line, and the price; where on the next. The Ancient Oven also takes materials.
+        bool oven = false;
+        for (const ArmorSource* s : ArmorSourcesOf(app, p))
+        {
+            if (y + 58 > ScreenH - FooterH)
+                break;
+            oven = oven || s->kind == ArmorKind::Oven;
+            const std::string text = s->text;
+            const size_t dot = text.find(" \xC2\xB7 ");
+            const std::string who = dot == std::string::npos ? text : text.substr(0, dot);
+            const std::string where = dot == std::string::npos ? std::string() : text.substr(dot + 4);
+            const int32_t price = s->kind == ArmorKind::Shop ? p.levels[0]->buyingPrice
+                                : s->kind == ArmorKind::Oven ? p.levels[0]->creatingPrice : 0;
+            const std::string priceText = price > 0 ? Number(price) : std::string();
+            const float priceW = priceText.empty() ? 0.0f : Width(priceText, 0.38f) + 30;
+            y += 32;
+            RoundRect(x, y - 13, 8, 8, 4, glm::vec4(s->pointCount > 0 ? Accent : TextDim, 1.0f));
+            Text(Fit(who, 0.38f, width - 22 - priceW - 10), x + 20, y, 0.38f, TextColor);
+            if (!priceText.empty())
+            {
+                Text(priceText, x + width, y, 0.38f, Gold, ALIGN_RIGHT);
+                Icons::Ui("rupee", x + width - priceW + 4, y - 19, 22);
+            }
+            if (!where.empty())
+            {
+                y += 22;
+                Text(Fit(where, SmallText, width - 20), x + 20, y, SmallText, TextDim);
+            }
+        }
+        const ArmorEntry& base = *p.levels[0];
+        if (oven && base.ingredientCount > 0 && y + 70 < ScreenH - FooterH)
+        {
+            y += 38;
+            Text("Made with", x, y, SmallText, TextDim);
+            for (int k = 0; k < base.ingredientCount && y + 40 < ScreenH - FooterH; k++)
+            {
+                y += 30;
+                material(base.ingredients[k], base.amounts[k]);
+            }
+        }
+    }
+
+    void ArmorTab(App& app)
+    {
+        const ArmorPlan& plan = *app.armor;
+        Stat pieces = MakeStat("Pieces", std::to_string(plan.had), TextColor, "of " + std::to_string(plan.pieces.size()), 1.0f);
+        pieces.bar = plan.pieces.empty() ? 0.0f : static_cast<float>(plan.had) / plan.pieces.size();
+        Stat stars = MakeStat("Stars", std::to_string(plan.stars), Gold, "of " + std::to_string(plan.maxStars), 1.0f);
+        stars.bar = plan.maxStars ? static_cast<float>(plan.stars) / plan.maxStars : 0.0f;
+        const float top =
+            StatCards({pieces, stars,
+                       MakeStat("Upgrade now", std::to_string(plan.ready), plan.ready ? Good : TextDim,
+                                plan.readyAtOnce < plan.ready ? "materials for " + std::to_string(plan.readyAtOnce)
+                                                              : std::string(),
+                                1.0f),
+                       MakeStat("Great Fairies", std::to_string(app.plan->fairies), TextColor, "of 4", 0.7f)},
+                      HeaderH + 14) +
+            14;
+        const float bottom = ScreenH - FooterH;
+        const std::vector<int> rows = ArmorRows(app);
+        if (rows.empty())
+        {
+            app.visible[4] = 0;
+            Text(app.armorMissingOnly ? "Every piece is had and carried." : "No armor in cook-data.txt.", 28, top + 40, 0.40f,
+                 TextDim, ALIGN_LEFT, ScreenW - 56);
+            return;
+        }
+        int counts[static_cast<int>(ArmorState::Count)] = {};
+        std::vector<int> groupOf;
+        for (int i : rows)
+        {
+            const int g = static_cast<int>(plan.pieces[i].state);
+            counts[g]++;
+            groupOf.push_back(g);
+        }
+        std::vector<GroupTitle> titles;
+        for (int g = 0; g < static_cast<int>(ArmorState::Count); g++)
+            titles.push_back({std::string(ArmorStateTitle(static_cast<ArmorState>(g))) + "   " + std::to_string(counts[g]),
+                              ArmorStateColor(static_cast<ArmorState>(g))});
+        const float listW = ListWidth();
+        GroupedList(app, 4, groupOf, titles, top, bottom, [&](int i, float ry) {
+            const ArmorPiece& p = plan.pieces[rows[i]];
+            const bool had = p.now >= 0;
+            Icons::Item(p.levels[0]->name, 20, ry + 4, 26, had ? glm::vec4(1.0f) : glm::vec4(1.0f, 1.0f, 1.0f, 0.5f));
+            const float starsW = p.MaxStars() > 0 ? ArmorStarsWidth(p, 0.34f) + 10 : 0.0f;
+            Text(Fit(NameOf(app, p.hash), 0.38f, listW - 56 - 30 - starsW), 56, ry + 23, 0.38f, had ? TextColor : TextDim);
+            if (p.MaxStars() > 0)
+                ArmorStars(p, listW - 26 - starsW + 10, ry + 23, 0.34f);
+        });
+        ArmorDetail(app, plan.pieces[rows[app.cursor[4]]], listW + 32, top, ScreenW - listW - 64);
+    }
+
     struct SellLine
     {
         int group = 0;           // 0 a pot, 1 sold as it is, 2 a critter kept for cooking
@@ -1936,7 +2242,7 @@ namespace
         switch (app.tab)
         {
         case 0: return static_cast<int>(app.goals.size());
-        case 1: return static_cast<int>(app.rows.size());
+        case 1: return app.armorView ? static_cast<int>(ArmorRows(app).size()) : static_cast<int>(app.rows.size());
         case 2: return static_cast<int>(SellLines(app).size());
         default: return static_cast<int>(app.levelRows.size());
         }
@@ -2011,10 +2317,10 @@ namespace
             if ((down & HidNpadButton_AnyUp) || (repeat && (held & HidNpadButton_AnyUp)))
                 move = -1;
             // Not while a stick is also pushed up or down: a diagonal is not a page.
-            if (!(held & vertical) && app.visible[app.tab] > 0)
+            if (!(held & vertical) && app.visible[ListOf(app)] > 0)
             {
                 const bool pageRepeat = r.heldFrames > 18 && r.heldFrames % 12 == 0;
-                const int page = std::max(1, app.visible[app.tab] - 1);
+                const int page = std::max(1, app.visible[ListOf(app)] - 1);
                 if ((down & HidNpadButton_AnyRight) || (pageRepeat && (held & HidNpadButton_AnyRight)))
                     move = page;
                 if ((down & HidNpadButton_AnyLeft) || (pageRepeat && (held & HidNpadButton_AnyLeft)))
@@ -2041,15 +2347,29 @@ namespace
         if (move && rows > 0)
         {
             // A page moves the window with the cursor (the list keeps both inside when it draws).
+            const int list = ListOf(app);
             if (paged)
-                app.scroll[app.tab] += move;
-            app.cursor[app.tab] = std::max(0, std::min(rows - 1, app.cursor[app.tab] + move));
+                app.scroll[list] += move;
+            app.cursor[list] = std::max(0, std::min(rows - 1, app.cursor[list] + move));
         }
         // With room for one dish, A shows the other (the cheapest as strong, or the yellow-heart dish).
         if ((down & HidNpadButton_A) && app.tab == 0)
             app.dishPage = app.dishPage ? 0 : 1;
         // X and Y change what counts as free: the dishes and the sale are computed again, after a frame that says so.
-        if ((down & HidNpadButton_X) && app.tab != 3)
+        // The Reserve: Y between the materials and the armor; in the armor, X keeps only what is missing and A shows on the
+        // map where the selected piece is got.
+        if ((down & HidNpadButton_Y) && app.tab == 1 && app.armor)
+            app.armorView = !app.armorView;
+#ifdef BOTW_COMPANION
+        if ((down & HidNpadButton_A) && app.tab == 1 && app.armorView)
+            ArmorShowOnMap(app);
+#endif
+        if ((down & HidNpadButton_X) && app.tab == 1 && app.armorView)
+        {
+            app.armorMissingOnly = !app.armorMissingOnly;
+            app.cursor[4] = app.scroll[4] = 0;
+        }
+        else if ((down & HidNpadButton_X) && app.tab != 3)
         {
             app.countHidden = !app.countHidden;
             app.computing = true;
@@ -2081,6 +2401,8 @@ namespace
                 Message(app.error, Warn);
             else if (app.tab == 0)
                 DishesTab(app);
+            else if (app.tab == 1 && app.armorView && app.armor)
+                ArmorTab(app);
             else if (app.tab == 1)
                 ReserveTab(app);
             else if (app.tab == 2)
@@ -2124,7 +2446,9 @@ namespace
         fresh.countHidden = r.app.countHidden;
         fresh.wholePouch = r.app.wholePouch;
         fresh.sellPrized = r.app.sellPrized;
-        for (int t = 0; t < 4; t++)
+        fresh.armorView = r.app.armorView;
+        fresh.armorMissingOnly = r.app.armorMissingOnly;
+        for (int t = 0; t < 5; t++)
         {
             fresh.cursor[t] = r.app.cursor[t];
             fresh.scroll[t] = r.app.scroll[t];
@@ -2225,6 +2549,17 @@ void CompendiumSection::Reload(int section)
 float CompendiumSection::HeaderHeight()
 {
     return (HeaderH + 1.0f) * Zoom;
+}
+
+bool CompendiumSection::TakeMapRequest(std::vector<glm::vec2>& worldPoints, std::vector<std::string>& labels)
+{
+    if (g_placeRequest.empty())
+        return false;
+    worldPoints.swap(g_placeRequest);
+    labels.swap(g_placeLabels);
+    g_placeRequest.clear();
+    g_placeLabels.clear();
+    return true;
 }
 #else
 int main()

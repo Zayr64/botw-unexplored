@@ -1,6 +1,9 @@
 #pragma once
 
 #include <string>
+#include <vector>
+
+#include <glm/vec2.hpp>
 
 #include <glm/vec3.hpp>
 #include <switch.h>
@@ -35,4 +38,8 @@ namespace CompendiumSection
 
     // The height of the header on the screen, in pixels: the map's panels start under it.
     float HeaderHeight();
+
+    // A on a piece of the Reserve's armor view (0.2.2): the places (world x, z) where it is got and what each is, for the
+    // map to show the one nearest Link. True once per press.
+    bool TakeMapRequest(std::vector<glm::vec2>& worldPoints, std::vector<std::string>& labels);
 }

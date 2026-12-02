@@ -4,7 +4,8 @@
 The data is the game's own (ActorInfo, Cooking/CookData, English names), so the output never goes into this
 repository: it is generated on the PC from the user's dump and copied to the SD card.
 
-Usage: python gen_cook_data.py <romfs folder> <output file>
+Usage: python gen_cook_data.py <romfs folder> <output file> [<dlc romfs folder>]
+With the Expansion Pass's folder, the armor view also knows its chests and shrines (armor_sources.py).
 Needs oead (pip install oead).
 """
 import struct
@@ -15,7 +16,9 @@ from pathlib import Path
 import oead
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # armor_sources.py, also with python -I
 from gen_quests import map_units  # noqa: E402
+from armor_sources import armor_source_lines  # noqa: E402
 
 # Effect names as the game's CookingMgr maps them (decomp: sCookingEffects and getCookEffectId).
 EFFECT_IDS = {
@@ -84,6 +87,8 @@ def msbt_names(data):
 
 def main():
     romfs, out_path = Path(sys.argv[1]), Path(sys.argv[2])
+    dlc = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    messages = {}  # every message file of the English text, for armor_sources.py
     info = oead.byml.from_binary(oead.yaz0.decompress((romfs / "Actor/ActorInfo.product.sbyml").read_bytes()))
     boot = oead.Sarc((romfs / "Pack/Bootup.pack").read_bytes())
     cook = None
@@ -95,6 +100,8 @@ def main():
     for f in oead.Sarc((romfs / "Pack/Bootup_USen.pack").read_bytes()).get_files():
         if f.name.endswith(".ssarc"):
             for m in oead.Sarc(oead.yaz0.decompress(bytes(f.data))).get_files():
+                if m.name.endswith(".msbt"):
+                    messages[m.name[:-len(".msbt")]] = bytes(m.data)
                 if m.name.startswith("ActorType/") and m.name.endswith(".msbt"):
                     for k, v in msbt_names(bytes(m.data)).items():
                         if k.endswith("_Name"):
@@ -182,6 +189,8 @@ def main():
 
     reserve_lines(info, romfs, names, {l.split(" ")[2] for l in lines if l.startswith("ACTOR ")}, out_path.parent, lines)
     level_lines(boot, names, lines)
+    armor_source_lines(romfs, dlc, {str(a["name"]): a for a in info["Actors"]}, names,
+                       lambda path: msbt_names(messages[path]) if path in messages else {}, lines)
 
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{out_path}: {count} actors, {len(cook['Recipes'])} recipes, {len(cook['SingleRecipes'])} single recipes, "

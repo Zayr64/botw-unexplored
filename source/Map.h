@@ -10,6 +10,7 @@
 #include <glm/mat4x4.hpp>
 
 #include <string>
+#include <vector>
 
 #include <switch.h>
 
@@ -40,6 +41,8 @@ namespace Map
     void MarkSelectedObjectFound();
     void FocusMissing(int step); // +1: next of the nearest missing objects, -1: previous
     void FocusNearestToCenter(); // the missing object nearest to the screen center
+    // The camera to the place (world x, z) nearest Link, with its label in a toast; for the Reserve's armor view (A).
+    void ShowPlace(const std::vector<glm::vec2>& worldPoints, const std::vector<std::string>& labels);
     void ClampCursorToViewport();
 
     // Reads the progress again: from the running game (opened from the Album) or from the save.

@@ -372,6 +372,14 @@ int main()
                 mapSource = Map::SourceText(mapDot, mapHasDot);
             }
             CompendiumSection::Frame(section, buttonsDown, padGetButtons(&pad), mapSource, mapSourceBrief, mapDot, mapHasDot);
+            // A on a piece of the armor view: to the map, where it is got
+            std::vector<glm::vec2> places;
+            std::vector<std::string> placeLabels;
+            if (CompendiumSection::TakeMapRequest(places, placeLabels))
+            {
+                section = 0;
+                Map::ShowPlace(places, placeLabels);
+            }
         }
 #else
         // Update

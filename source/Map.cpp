@@ -1550,6 +1550,29 @@ void Map::FocusNearestToCenter()
     FocusObject(entries[nearest[0]]);
 }
 
+void Map::ShowPlace(const std::vector<glm::vec2>& worldPoints, const std::vector<std::string>& labels)
+{
+    if (worldPoints.empty())
+        return;
+    const glm::vec2 from = HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition;
+    size_t best = 0;
+    for (size_t i = 1; i < worldPoints.size(); ++i)
+        if (glm::distance(glm::vec2(worldPoints[i].x, -worldPoints[i].y) * MapScale, from) <
+            glm::distance(glm::vec2(worldPoints[best].x, -worldPoints[best].y) * MapScale, from))
+            best = i;
+    const glm::vec2 target = glm::vec2(worldPoints[best].x, -worldPoints[best].y) * MapScale;
+    CloseInfoPanels();
+    m_Legend->m_IsOpen = false;
+    s_NextMissingActive = false;
+    m_TargetCameraPosition = target;
+    m_CursorPosition = target;
+    m_HasTargetCameraPosition = true;
+    m_CursorFollowsTarget = true;
+    m_Zoom = std::max(m_Zoom, 2.0f); // a town at a glance
+    if (best < labels.size())
+        Ui::Toast(labels[best]);
+}
+
 void Map::CloseInfoPanels()
 {
     if (m_ImageViewer != nullptr)
