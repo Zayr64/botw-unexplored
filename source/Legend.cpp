@@ -297,7 +297,7 @@ void Legend::Render()
     Ui::FlushShapes();
     Ui::Text(MapCompletion::Format(MapCompletion::Hundredths(found), '.'), glm::vec2(left + 10.0f, headerTop - 26.0f),
              0.38f, Ui::Colors::Text);
-    Ui::Text(Localization::Get(Localization::Text::MapCompletionLong), glm::vec2(left + 10.0f, headerTop - 44.0f), 0.30f,
+    Ui::Text(Localization::Get(Localization::Text::MapCompletionLong), glm::vec2(left + 10.0f, headerTop - 44.0f), Ui::SmallText,
              Ui::Colors::Text);
 
     for (unsigned int i = 0; i < m_Buttons.size(); i++)
@@ -538,7 +538,7 @@ void IconButton::DrawText()
     const float baseline = m_Position.y - std::max(19.0f, m_Height - 20.0f);
     const std::string& label = Localization::Get(LabelOf(m_Type));
     if (m_Compact)
-        Ui::Text(label, glm::vec2(m_Position.x + 10.0f, m_Position.y - 44.0f), 0.30f, color);
+        Ui::Text(label, glm::vec2(m_Position.x + 10.0f, m_Position.y - 44.0f), Ui::SmallText, color);
     else
         Ui::Text(label, glm::vec2(m_Position.x + 64.0f, baseline), 0.40f, color);
     std::string value = std::to_string(found) + "/" + std::to_string(total);

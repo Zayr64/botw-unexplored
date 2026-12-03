@@ -376,7 +376,7 @@ float Ui::CardHeader(TexturedQuad* icon, float iconHeight, const std::string& pl
     else
     {
         Text(title, glm::vec2(textLeft, top - 56.0f), 0.50f, Colors::Text, ALIGN_LEFT, titleWidth);
-        Text(subtitle, glm::vec2(textLeft, top - 80.0f), 0.32f, Colors::Accent);
+        Text(subtitle, glm::vec2(textLeft, top - 80.0f), SubtitleText, Colors::Accent);
     }
     Shapes().AddRect(left, top - 101.0f, left + PanelInner(), top - 100.0f, Colors::Hairline);
     return top - 120.0f;
@@ -432,5 +432,5 @@ void Ui::Coordinates(const glm::vec2& mapPosition)
     const int gameX = static_cast<int>(mapPosition.x / 0.25f);
     const int gameZ = static_cast<int>(-mapPosition.y / 0.25f);
     Text("X " + std::to_string(gameX) + "   Z " + std::to_string(gameZ),
-         glm::vec2(PanelLeft(), Bottom() + FooterHeight + 16.0f), 0.30f, Colors::TextDim);
+         glm::vec2(PanelLeft(), Bottom() + FooterHeight + 16.0f), SmallText, Colors::TextDim);
 }

@@ -26,6 +26,15 @@ namespace Ui
 #define UNEXPLORED_ZOOM 1.15f
 #endif
     constexpr float Zoom = UNEXPLORED_ZOOM;
+    // The smallest text of the panels over the map: the names in the legend's cells, the coordinates and a card's
+    // subtitle (0.32 when this is less). 0.36 is about 18 px on the screen at the zoom 1.15, the size of the footer's
+    // hints and the study's minimum for the 7" handheld screen; chosen by the user on 03/12 over 0.30 (up to 0.2.5)
+    // and 0.34.
+#ifndef COMPANION_SMALL_TEXT
+#define COMPANION_SMALL_TEXT 0.36f
+#endif
+    constexpr float SmallText = COMPANION_SMALL_TEXT;
+    constexpr float SubtitleText = SmallText > 0.32f ? SmallText : 0.32f;
     // Edges of the virtual screen, origin at the centre (the screen's edges divided by the zoom).
     float Left();
     float Right();
