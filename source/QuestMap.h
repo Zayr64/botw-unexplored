@@ -42,14 +42,17 @@ namespace QuestMap
         std::string name;
         std::string location; // the place the game gives the quest ("Hateno Village"); may be empty
         std::string description;
-        std::vector<Step> steps; // every step but the last (version 2 files); empty in version 1
+        std::string giver;  // the name the game gives whoever gives the quest; may be empty (version 3 files)
+        std::string reward; // what finishing it gives, where known for sure; may be empty (version 3 files)
+        std::vector<Step> steps; // every step but the last (version 2 and 3 files); empty in version 1
     };
 
-    // The text of a quests.txt: a first line "# BOTW_UNEXPLORED_QUESTS 1" or "2", then one quest per line, tab
-    // separated: kind (side, shrine or, in version 2, main), dlc (0/1), the three flag hashes, x, z, name, location,
-    // description. Version 2 follows each quest with its steps: "step", the hash of its flag, 1 if it ends the quest,
-    // its markers ("x,z,<off flag hash>" separated by ";", or empty) and its text. False, with no entries, when it is
-    // not such a file; lines that do not read are skipped (and the steps after a skipped quest).
+    // The text of a quests.txt: a first line "# BOTW_UNEXPLORED_QUESTS 1", "2" or "3", then one quest per line, tab
+    // separated: kind (side, shrine or, from version 2, main), dlc (0/1), the three flag hashes, x, z, name, location,
+    // description, and in version 3 the giver and the reward. From version 2 each quest is followed by its steps:
+    // "step", the hash of its flag, 1 if it ends the quest, its markers ("x,z,<off flag hash>" separated by ";", or
+    // empty) and its text. False, with no entries, when it is not such a file; lines that do not read are skipped (and
+    // the steps after a skipped quest).
     bool Parse(const std::string& text, std::vector<Entry>& entries);
 
     // Reads the file into Entries(); false when it is missing or not a quests file.

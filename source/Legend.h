@@ -28,6 +28,7 @@ public:
     static constexpr ButtonTypes HeroPath = ButtonTypes::HeroPath;
     static constexpr ButtonTypes EnemyCamps = ButtonTypes::EnemyCamps;
     static constexpr ButtonTypes Lynels = ButtonTypes::Lynels;
+    static constexpr ButtonTypes ActiveQuests = ButtonTypes::ActiveQuests;
 
 public:
     // Position is the top-left corner
@@ -79,7 +80,7 @@ public:
 
     int m_PrevTouchCount = 0;
 
-    int m_HighlightedButton = 0; // a place in the order of the columns (Legend.cpp), not a category
+    int m_HighlightedButton = 0; // a place: the key in the header, then the columns (Legend.cpp); not a category
 
     bool m_IsOpen = true;
 

@@ -20,6 +20,7 @@ namespace LegendCategories
         HeroPath, // not objects: the line of where Link has walked (HeroPath.h)
         EnemyCamps, // the camps whose chest, unlocked once all their enemies are defeated, is still closed
         Lynels,     // those not defeated since the last Blood Moon (Lynels.h)
+        ActiveQuests, // where the quests in progress (main ones too) lead now; part of Quests up to Companion 0.2.4
         Count
     };
 

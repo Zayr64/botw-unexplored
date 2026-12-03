@@ -17,41 +17,60 @@
 
 namespace
 {
-    // The panel's header (from the top of the screen) and the ten rows of the legend: as up to zayr21 when they fit
-    // above the bottom bar, else a tighter header and shorter rows (a bigger zoom leaves less height).
+    // The panel's header (from the top of the screen): the title and the line of the save, when drawn (0: not), and
+    // the row of the map completion and the Hero's Path; then the seven rows of the columns, as tall as that one.
     struct PanelLayout
     {
-        float tabs, completion, bar, source, rowsTop, rowHeight, rowGap;
+        float tabs, source, header, rowHeight, rowGap;
+        float RowsTop() const { return header + rowHeight + rowGap; }
     };
 
     // zayr28: the categories in two columns of seven in the panel's width, in this order. The first column what the
-    // map completion asks for (Korok seeds, shrines, locations) and the world's places, the Hero's Path last; the
-    // second the loot (the chests, the walls that hide more) and then the enemies, looked up less (zayr29, chosen by
-    // the user over the mini-bosses first and over the towers first): the camps and the mini-bosses, from the Lynels,
-    // the strongest, to the Moldugas, only four (zayr41, chosen by the user over the camps with the loot). Up and down
-    // go through them in this order. zayr40: the three chest groups are one category, which leaves room for the enemy
-    // camps and the Lynels (the user's idea, over shorter cells, no map completion and one category of mini-bosses).
+    // map completion asks for (Korok seeds, shrines, locations) and the world's places; the second the loot (the
+    // chests, the walls that hide more) and then the enemies, looked up less (zayr29, chosen by the user over the
+    // mini-bosses first and over the towers first): the camps and the mini-bosses, from the Lynels, the strongest, to
+    // the Moldugas, only four (zayr41, chosen by the user over the camps with the loot). zayr40: the three chest
+    // groups are one category, which leaves room for the enemy camps and the Lynels (the user's idea, over shorter
+    // cells, no map completion and one category of mini-bosses).
+    // Companion 0.2.5: the quests in two cells, those in progress and those to take (the user's idea, 02/12), at the
+    // end of the first column; the Hero's Path, a line and not things to find, out of the columns to the header, beside
+    // the map completion (chosen by the user, 02/12).
     constexpr int Columns = 2;
     constexpr int RowsPerColumn = 7;
-    const IconButton::ButtonTypes DisplayOrder[] = {
+    constexpr int GridCells = Columns * RowsPerColumn;
+    const IconButton::ButtonTypes GridOrder[] = {
         IconButton::Koroks, IconButton::Shrines, IconButton::Locations, IconButton::Towers, IconButton::GreatFairies,
-        IconButton::Quests, IconButton::HeroPath,
+        IconButton::ActiveQuests, IconButton::Quests,
         IconButton::RareChests, IconButton::Walls,
         IconButton::EnemyCamps, IconButton::Lynels, IconButton::Hinoxes, IconButton::Taluses, IconButton::Moldugas
     };
-    static_assert(sizeof(DisplayOrder) / sizeof(DisplayOrder[0]) == LegendCategories::ButtonCount,
-                  "Every legend category has a place in the columns");
-    static_assert(Columns * RowsPerColumn == LegendCategories::ButtonCount, "Two full columns");
+    constexpr IconButton::ButtonTypes HeaderKey = IconButton::HeroPath;
+    static_assert(sizeof(GridOrder) / sizeof(GridOrder[0]) == GridCells, "Two full columns");
+    static_assert(GridCells + 1 == LegendCategories::ButtonCount,
+                  "Every legend category has a place: the key in the header or a cell of the columns");
     // Each a cell: icon and count on top, the name under them (chosen by the user over a panel twice as wide with
     // rows as before, 26/11)
     constexpr float ColumnGap = 12.0f;
 
-    int DisplayIndexOf(int type)
+    // The places up and down go through, around: the key in the header (0), then the first column and the second.
+    constexpr int PlaceCount = GridCells + 1;
+
+    IconButton::ButtonTypes TypeAt(int place)
     {
-        for (int i = 0; i < static_cast<int>(LegendCategories::ButtonCount); ++i)
-            if (static_cast<int>(DisplayOrder[i]) == type)
-                return i;
-        return 0;
+        return place <= 0 ? HeaderKey : GridOrder[place - 1];
+    }
+
+    int PlaceOf(int type)
+    {
+        for (int place = 0; place < PlaceCount; ++place)
+            if (static_cast<int>(TypeAt(place)) == type)
+                return place;
+        return 1;
+    }
+
+    float ColumnWidth()
+    {
+        return (Ui::PanelInner() - ColumnGap * (Columns - 1)) / Columns;
     }
 
     PanelLayout Layout()
@@ -59,17 +78,13 @@ namespace
         const float height = Ui::Top() - (Ui::Bottom() + Ui::FooterHeight + 8.0f);
 #ifdef BOTW_COMPANION
         // The BotW Companion: its header marks the section and shows where the data comes from, so neither the title nor
-        // the line of the save (0: not drawn), and the cells keep the height they have in Unexplored (chosen by the
-        // user, 27/11, over dropping only the title and over shorter cells).
-        PanelLayout companion = {0.0f, 36.0f, 52.0f, 0.0f, 70.0f, 0.0f, 5.0f};
-        companion.rowHeight = std::max(30.0f, std::floor((height - companion.rowsTop) / RowsPerColumn) - companion.rowGap);
-        return companion;
+        // the line of the save (chosen by the user, 27/11, over dropping only the title and over shorter cells).
+        PanelLayout layout = {0.0f, 0.0f, 18.0f, 0.0f, 5.0f};
+#else
+        PanelLayout layout = {52.0f, 76.0f, 88.0f, 0.0f, 5.0f};
 #endif
-        PanelLayout layout = {52.0f, 88.0f, 106.0f, 132.0f, 152.0f, 58.0f, 6.0f};
-        if (layout.rowsTop + RowsPerColumn * (layout.rowHeight + layout.rowGap) <= height)
-            return layout;
-        layout = {46.0f, 78.0f, 94.0f, 116.0f, 132.0f, 0.0f, 5.0f};
-        layout.rowHeight = std::max(30.0f, std::floor((height - layout.rowsTop) / RowsPerColumn) - layout.rowGap);
+        layout.rowHeight =
+            std::max(30.0f, std::floor((height - layout.header) / (RowsPerColumn + 1)) - layout.rowGap);
         return layout;
     }
 
@@ -96,7 +111,8 @@ namespace
         case IconButton::RareChests: return Localization::Text::RareChests;
         case IconButton::Walls: return Localization::Text::Walls;
         case IconButton::HeroPath: return Localization::Text::HeroPath;
-        case IconButton::Quests: return Localization::Text::Quests;
+        case IconButton::Quests: return Localization::Text::QuestsToTakeLabel;
+        case IconButton::ActiveQuests: return Localization::Text::QuestsInProgressLabel;
         case IconButton::Towers: return Localization::Text::Towers;
         case IconButton::GreatFairies: return Localization::Text::GreatFairies;
         case IconButton::EnemyCamps: return Localization::Text::EnemyCamps;
@@ -140,30 +156,32 @@ Legend::Legend()
     const float left = Ui::PanelLeft();
     const float top = Ui::Top();
     const PanelLayout layout = Layout();
-    const float columnWidth = (Ui::PanelInner() - ColumnGap * (Columns - 1)) / Columns;
+    const float columnWidth = ColumnWidth();
 
     m_Buttons.resize(IconButton::ButtonTypes::Count, nullptr);
-    for (int place = 0; place < IconButton::ButtonTypes::Count; place++)
+    for (int place = 0; place < PlaceCount; place++)
     {
-        const int column = place / RowsPerColumn, row = place % RowsPerColumn;
-        const float rowTop = top - layout.rowsTop - (layout.rowHeight + layout.rowGap) * row;
-        const IconButton::ButtonTypes type = DisplayOrder[place];
-        IconButton* button = new IconButton(type, glm::vec2(left + (columnWidth + ColumnGap) * column, rowTop), columnWidth,
-                                            layout.rowHeight, true);
-        m_Buttons[type] = button;
+        // The key in the header's second column, the cells under it
+        glm::vec2 corner(left + columnWidth + ColumnGap, top - layout.header);
+        if (place > 0)
+        {
+            const int column = (place - 1) / RowsPerColumn, row = (place - 1) % RowsPerColumn;
+            corner = glm::vec2(left + (columnWidth + ColumnGap) * column,
+                               top - layout.RowsTop() - (layout.rowHeight + layout.rowGap) * row);
+        }
+        const IconButton::ButtonTypes type = TypeAt(place);
+        m_Buttons[type] = new IconButton(type, corner, columnWidth, layout.rowHeight, true);
         m_Show[type] = false;
     }
 
-    // Show koroks, shrines and the Hero's Path by default (as SettingsIO::Settings does)
-    m_Buttons[0]->Click(this, true);
-    m_Buttons[1]->Click(this, true);
-    m_Buttons[IconButton::HeroPath]->Click(this, true);
-    m_Buttons[IconButton::Quests]->Click(this, true);
-    m_Buttons[IconButton::Locations]->Click(this, true);
-    m_Buttons[IconButton::Towers]->Click(this, true);
-    m_Buttons[IconButton::GreatFairies]->Click(this, true);
+    // Show these by default (as SettingsIO::Settings does)
+    for (IconButton::ButtonTypes type : {IconButton::Koroks, IconButton::Shrines, IconButton::HeroPath, IconButton::Quests,
+                                         IconButton::ActiveQuests, IconButton::Locations, IconButton::Towers,
+                                         IconButton::GreatFairies})
+        m_Buttons[type]->Click(this, true);
 
-    // Set first highlighted button
+    // The first cell highlighted
+    m_HighlightedButton = PlaceOf(IconButton::Koroks);
     UpdateSelectedButton();
 }
 
@@ -199,7 +217,7 @@ void Legend::Update()
                     {
                         button->Click(this);
 
-                        m_HighlightedButton = DisplayIndexOf(static_cast<int>(i));
+                        m_HighlightedButton = PlaceOf(static_cast<int>(i));
                         UpdateSelectedButton();
 
                         break;
@@ -209,35 +227,31 @@ void Legend::Update()
         }
     }
 
-    // Up and down go around
-    const int count = static_cast<int>(m_Buttons.size());
+    // Up and down go around: the key in the header, the first column, the second
     if (buttonsPressed & HidNpadButton_Down)
     {
-        m_HighlightedButton = (m_HighlightedButton + 1) % count;
+        m_HighlightedButton = (m_HighlightedButton + 1) % PlaceCount;
         UpdateSelectedButton();
     }
     if (buttonsPressed & HidNpadButton_Up)
     {
-        m_HighlightedButton = (m_HighlightedButton + count - 1) % count;
+        m_HighlightedButton = (m_HighlightedButton + PlaceCount - 1) % PlaceCount;
         UpdateSelectedButton();
     }
-    // Left and right go to the same row of the other column
-    if ((buttonsPressed & HidNpadButton_Right) && m_HighlightedButton < RowsPerColumn)
+    // Left and right go to the same row of the other column; the key stays
+    const int cell = m_HighlightedButton - 1;
+    if ((buttonsPressed & HidNpadButton_Right) && cell >= 0 && cell < RowsPerColumn)
     {
         m_HighlightedButton += RowsPerColumn;
         UpdateSelectedButton();
     }
-    if ((buttonsPressed & HidNpadButton_Left) && m_HighlightedButton >= RowsPerColumn)
+    if ((buttonsPressed & HidNpadButton_Left) && cell >= RowsPerColumn)
     {
         m_HighlightedButton -= RowsPerColumn;
         UpdateSelectedButton();
     }
-    if (buttonsPressed & HidNpadButton_A)
-    {
-        // Bounds check
-        if (m_HighlightedButton >= 0 && m_HighlightedButton < count)
-            m_Buttons[DisplayOrder[m_HighlightedButton]]->Click(this);
-    }
+    if ((buttonsPressed & HidNpadButton_A) && m_HighlightedButton >= 0 && m_HighlightedButton < PlaceCount)
+        m_Buttons[TypeAt(m_HighlightedButton)]->Click(this);
 }
 
 void Legend::UpdateSelectedButton()
@@ -245,15 +259,13 @@ void Legend::UpdateSelectedButton()
     for (unsigned int i = 0; i < m_Buttons.size(); i++)
         m_Buttons[i]->m_IsSelected = false;
 
-    m_Buttons[DisplayOrder[m_HighlightedButton]]->m_IsSelected = true;
+    m_Buttons[TypeAt(m_HighlightedButton)]->m_IsSelected = true;
 }
 
 
 void Legend::Render()
 {
     const float left = Ui::PanelLeft();
-    const float inner = Ui::PanelInner();
-    const float right = left + inner;
     const float top = Ui::Top();
     const PanelLayout layout = Layout();
     Ui::PanelBackground();
@@ -266,15 +278,6 @@ void Legend::Render()
         Ui::Text(title, glm::vec2(left, top - layout.tabs), TitleScale, SwitchStyle::TabTitleColor(true));
     }
 
-    // What the game calls map completion: Koroks, shrines and locations.
-    const int found = MapEntriesFound();
-    Ui::Text(Localization::Get(Localization::Text::MapCompletionLong), glm::vec2(left, top - layout.completion), 0.36f,
-             Ui::Colors::TextDim);
-    Ui::Text(MapCompletion::Format(MapCompletion::Hundredths(found), '.'), glm::vec2(right, top - layout.completion), 0.40f,
-             Ui::Colors::Text, ALIGN_RIGHT);
-    Ui::ProgressBar(left, top - layout.bar, inner, 6.0f,
-                    static_cast<float>(found) / static_cast<float>(MapCompletion::TotalEntries), Ui::Colors::Gold);
-
     // Where the progress comes from
     if (layout.source > 0.0f)
     {
@@ -283,9 +286,19 @@ void Legend::Render()
         Ui::Text(Map::SourceText(dotColor, hasDot), glm::vec2(left, top - layout.source), 0.32f, Ui::Colors::TextDim);
     }
 
+    // What the game calls map completion (Koroks, shrines and locations), in the header's first column as a cell's
+    // count, name and bar, with no tile or toggle: it switches nothing. The Hero's Path key is in the second.
+    const int found = MapEntriesFound();
+    const float headerTop = top - layout.header;
+    Ui::ProgressBar(left + 10.0f, headerTop - layout.rowHeight + 6.0f, ColumnWidth() - 20.0f, 3.0f,
+                    static_cast<float>(found) / static_cast<float>(MapCompletion::TotalEntries), Ui::Colors::Gold);
     for (unsigned int i = 0; i < m_Buttons.size(); i++)
         m_Buttons[i]->DrawShapes();
     Ui::FlushShapes();
+    Ui::Text(MapCompletion::Format(MapCompletion::Hundredths(found), '.'), glm::vec2(left + 10.0f, headerTop - 26.0f),
+             0.38f, Ui::Colors::Text);
+    Ui::Text(Localization::Get(Localization::Text::MapCompletionLong), glm::vec2(left + 10.0f, headerTop - 44.0f), 0.30f,
+             Ui::Colors::Text);
 
     for (unsigned int i = 0; i < m_Buttons.size(); i++)
     {
@@ -346,7 +359,13 @@ IconButton::IconButton(ButtonTypes type, glm::vec2 position, float width, float 
         break;
     case Walls: iconPath = "romfs:/wall.png"; break;
     case HeroPath: iconPath = "romfs:/heropath.png"; break;
-    case Quests: iconPath = "romfs:/quest.png"; break;
+    case Quests:
+        // Those that can be taken now and those that wait for something first, as on the map
+        iconPath = "romfs:/quest.png";
+        m_MoreIcons.emplace_back(new TexturedQuad());
+        m_MoreIcons.back()->Create("romfs:/questlater.png");
+        break;
+    case ActiveQuests: iconPath = "romfs:/questactive.png"; break;
     case Towers: iconPath = "romfs:/tower.png"; break;
     case GreatFairies: iconPath = "romfs:/fairy.png"; break;
     case EnemyCamps: iconPath = "romfs:/camp.png"; break;
@@ -429,14 +448,19 @@ void IconButton::Count(int& found, int& total) const
         for (int i = 0; i < Data::WallsCount; ++i) add(Map::m_Walls[i].m_Found);
         break;
     case Quests:
-        // Done out of the side and shrine quests of this game (the Expansion Pass ones only with it); those in
-        // progress are on the map until done (zayr27; until zayr26 taken counted as found)
-        for (size_t i = 0; i < QuestMap::Entries().size(); ++i)
-        {
-            const QuestMap::Entry& quest = QuestMap::Entries()[i];
+        // Taken (in progress or done) out of the side and shrine quests of this game (the Expansion Pass ones only
+        // with it): those not taken are the ones on the map. From zayr27 to Companion 0.2.4, done, when this
+        // category had the quests in progress too.
+        for (const QuestMap::Entry& quest : QuestMap::Entries())
             if (!quest.main && (!quest.dlc || SavefileIO::HasExpansionPass()))
-                add(QuestMap::IsDone(quest, [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); }));
-        }
+                add(SavefileIO::IsProgressFlagSet(quest.startHash) || SavefileIO::IsProgressFlagSet(quest.finishHash));
+        break;
+    case ActiveQuests:
+        // How many are in progress, main ones too (the total; none is found): no bar, only the number
+        for (const QuestMap::Entry& quest : QuestMap::Entries())
+            if ((!quest.dlc || SavefileIO::HasExpansionPass()) &&
+                QuestMap::CurrentStep(quest, [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); }) >= 0)
+                add(false);
         break;
     case Towers:
         for (int i = 0; i < Map::TowerCount; ++i) add(Map::m_Towers[i].m_Found);
@@ -462,8 +486,8 @@ void IconButton::DrawShapes()
                                         glm::vec3(Ui::Colors::Panel));
         shapes.AddRoundedRect(left, bottom, right, top, RowRadius, m_IsToggled ? SwitchStyle::TileOn : SwitchStyle::TileOff);
         SwitchStyle::Toggle(shapes, right - 9.0f, top - 10.0f, m_IsToggled);
-        if (m_Type == HeroPath)
-            return;
+        if (m_Type == HeroPath || m_Type == ActiveQuests)
+            return; // a distance and a number, not a part of a whole
         int switchFound = 0, switchTotal = 0;
         Count(switchFound, switchTotal);
         Ui::ProgressBar(left + 10.0f, bottom + 6.0f, m_Width - 20.0f, 3.0f,
@@ -518,6 +542,8 @@ void IconButton::DrawText()
     else
         Ui::Text(label, glm::vec2(m_Position.x + 64.0f, baseline), 0.40f, color);
     std::string value = std::to_string(found) + "/" + std::to_string(total);
+    if (m_Type == ActiveQuests)
+        value = std::to_string(total);
     if (m_Type == HeroPath)
     {
         // How far Link has walked, as the path tells (in the region shown or not: the path is one).

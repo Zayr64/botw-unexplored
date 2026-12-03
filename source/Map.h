@@ -41,6 +41,7 @@ namespace Map
     void MarkSelectedObjectFound();
     void FocusMissing(int step); // +1: next of the nearest missing objects, -1: previous
     void FocusNearestToCenter(); // the missing object nearest to the screen center
+    void StepStack(int step); // the companion: +1/-1 through the icons over the one whose card is open
     // The camera to the place (world x, z) nearest Link, with its label in a toast; for the Reserve's armor view (A).
     void ShowPlace(const std::vector<glm::vec2>& worldPoints, const std::vector<std::string>& labels);
     void ClampCursorToViewport();

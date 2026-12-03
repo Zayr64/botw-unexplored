@@ -49,6 +49,8 @@ fi
 /tmp/test_blood_moon
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -DBOTW_COMPANION -Isource tests/test_companion_settings.cpp source/CompanionSettings.cpp -o /tmp/test_companion_settings
 /tmp/test_companion_settings
+"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_shrine_texts.cpp source/ShrineTexts.cpp -o /tmp/test_shrine_texts
+/tmp/test_shrine_texts
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -DBOTW_COMPANION -Isource tests/test_picture_font.cpp source/PictureFont.cpp -o /tmp/test_picture_font
 /tmp/test_picture_font
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_boss_types.cpp source/BossTypesData.cpp -o /tmp/test_boss_types

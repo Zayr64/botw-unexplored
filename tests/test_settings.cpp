@@ -41,6 +41,7 @@ int main()
     static_assert(SettingsIO::CategoryIndex(LegendCategories::ButtonTypes::GreatFairies) == 16, "");
     static_assert(SettingsIO::CategoryIndex(LegendCategories::ButtonTypes::EnemyCamps) == 17, "");
     static_assert(SettingsIO::CategoryIndex(LegendCategories::ButtonTypes::Lynels) == 18, "");
+    static_assert(SettingsIO::CategoryIndex(LegendCategories::ButtonTypes::ActiveQuests) == 19, "");
 
     // A release from before the chests reads header, version, 4 values, 7 entries, showMode and language, and
     // stops: the file starts with exactly those lines, and the chests come after them.
@@ -52,7 +53,7 @@ int main()
         while (std::getline(written, line))
             lines.push_back(line);
     }
-    assert(lines.size() == 27);
+    assert(lines.size() == 28);
     assert(lines[0] == "BOTW_UNEXPLORED_SETTINGS" && lines[1] == "2" && lines[5] == "0");
     assert(lines[6 + 3] == "1" && lines[13] == "2" && lines[14] == "1");
     assert(lines[15] == "0" && lines[16] == "1" && lines[17] == "0" && lines[18] == "1" && lines[19] == "1");
@@ -61,6 +62,31 @@ int main()
     assert(lines[22] == "1"); // the locations, on unless switched off
     assert(lines[23] == "1" && lines[24] == "1"); // the towers and the fountains, the same
     assert(lines[25] == "0" && lines[26] == "0"); // the enemy camps and the Lynels, off unless switched on
+    assert(lines[27] == "1"); // the quests in progress, on unless switched off
+
+    // The file of a release before the quests in progress had their own entry (up to Companion 0.2.4) ends one line
+    // earlier: they show as the quests did, on or off.
+    for (int quests = 0; quests < 2; ++quests)
+    {
+        std::string file;
+        for (size_t i = 0; i < 27; ++i)
+            file += (i == 21 ? std::to_string(quests) : lines[i]) + "\n";
+        std::stringstream beforeActive(file);
+        SettingsIO::Settings fromBeforeActive;
+        fromBeforeActive.visible[19] = quests == 0;
+        assert(SettingsIO::Load(beforeActive, fromBeforeActive) == SettingsIO::LoadResult::Current);
+        assert(fromBeforeActive.visible[13] == (quests == 1) && fromBeforeActive.visible[19] == (quests == 1));
+    }
+    // With its own entry, each is as written.
+    {
+        std::string file;
+        for (size_t i = 0; i < 28; ++i)
+            file += (i == 21 ? std::string("0") : lines[i]) + "\n";
+        std::stringstream apartFile(file);
+        SettingsIO::Settings separate;
+        assert(SettingsIO::Load(apartFile, separate) == SettingsIO::LoadResult::Current);
+        assert(!separate.visible[13] && separate.visible[19]);
+    }
 
     // The file of a release before the Hero's Path (zayr19 and before) ends one line earlier: the entry keeps the value
     // it had (on by default).

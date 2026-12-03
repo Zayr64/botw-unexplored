@@ -46,6 +46,7 @@ namespace
         "Photo", // HintPhoto
         "Mark found", // HintMarkFound
         "Previous / next", // HintPreviousNext
+        "Others here", // HintOthersHere
         "Show / hide", // HintShowHide
         "Close", // HintClose
         "Select", // HintSelect
@@ -125,6 +126,8 @@ namespace
         "Blood Moon", // BloodMoon
         "Hero's Path", // HeroPath
         "Quests", // Quests
+        "Quests in progress", // QuestsInProgressLabel
+        "Quests to take", // QuestsToTakeLabel
         "Quest", // Quest
         "Side quest", // SideQuestTitle
         "Shrine quest", // ShrineQuestTitle
@@ -133,6 +136,8 @@ namespace
         "Main quest", // MainQuestTitle
         "In progress", // QuestInProgress
         "No marker in the game for this step: where the quest was taken", // QuestNoMarker
+        "Given by ", // QuestGivenBy (a name follows)
+        "Reward: ", // QuestReward (what it is follows)
         "Tower", // Tower
         "Great Fairy Fountain", // GreatFairy
         "Activated", // TowerActivated

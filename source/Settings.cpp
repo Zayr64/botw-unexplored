@@ -76,6 +76,9 @@ namespace
             for (size_t entry = SettingsIO::FirstSplitEntry; entry < SettingsIO::HeroPathEntry; ++entry)
                 settings.visible[entry] = chests;
         }
+        // The quests in progress were part of the quests until they had their own entry.
+        if (read <= SettingsIO::ActiveQuestsEntry)
+            settings.visible[SettingsIO::ActiveQuestsEntry] = settings.visible[SettingsIO::QuestsEntry];
         return true;
     }
 

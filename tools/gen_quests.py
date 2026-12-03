@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes quests.txt for BotW Unexplored: where each quest is taken, with its name and description, and its steps.
 
-    python3 tools/gen_quests.py <romfs> [<dlc romfs>] > quests.txt
+    python3 tools/gen_quests.py <romfs> [<dlc romfs>] [--rewards <rewards.tsv>] > quests.txt
 
 The data comes from the game's own files (a dump of version 1.6.0), so the output goes to the SD card only
 (sdmc:/switch/botw-unexplored/quests.txt) and never into this repository. No dependencies: the formats are read by
@@ -25,12 +25,17 @@ tools/nxfmt.py.
   MessageID is the location); else the first marker of its steps (IndicatorLocations).
 - Names: Message/Msg_USen.product.ssarc in Pack/Bootup_USen.pack: QuestMsg/QL_<name>.msbt (<name>_Name and the
   first description) and StaticMsg/LocationMarker.msbt for the location.
+- The giver (version 3): the name the game gives the Orderer, <actor>_Name in the ActorType/*.msbt of the same
+  archive; empty when it has none (a sign, a statue).
+- The reward (version 3): read from --rewards, a file of "<CRC32 of the start flag>\t<reward>" lines (lines starting
+  with "#" skipped), made from a study of the game's event flows outside this repository; empty for the quests it
+  does not list (and for all of them without the file).
 
 Each quest line: kind (side, shrine or main), dlc (0/1), the CRC32 of the start, end and dependency flags (0 for
-none), x, z, name, location, description; tab separated, after a first line "# BOTW_UNEXPLORED_QUESTS 2". After it,
-one line per step but the last: "step", the CRC32 of its flag, 1 if it ends the quest, where the game's markers point
-while the quest is at it ("x,z,<CRC32 of the flag that turns it off>" separated by ";", or empty) and its text. A note
-on how each position was found goes to stderr.
+none), x, z, name, location, description, giver, reward; tab separated, after a first line
+"# BOTW_UNEXPLORED_QUESTS 3". After it, one line per step but the last: "step", the CRC32 of its flag, 1 if it ends
+the quest, where the game's markers point while the quest is at it ("x,z,<CRC32 of the flag that turns it off>"
+separated by ";", or empty) and its text. A note on how each position was found goes to stderr.
 """
 import math
 import pathlib
@@ -78,14 +83,34 @@ def map_units(romfs, dlc):
     return areas
 
 
+def read_rewards(path):
+    """{CRC32 of the start flag: reward} from a file of "<crc>\t<reward>" lines."""
+    rewards = {}
+    for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            start, reward = line.split("\t", 1)
+            rewards[int(start)] = clean(reward)
+    return rewards
+
+
 def main():
-    romfs = pathlib.Path(sys.argv[1])
-    dlc = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+    args = sys.argv[1:]
+    rewards = {}
+    if "--rewards" in args:
+        at = args.index("--rewards")
+        rewards = read_rewards(args[at + 1])
+        del args[at:at + 2]
+    romfs = pathlib.Path(args[0])
+    dlc = pathlib.Path(args[1]) if len(args) > 1 else None
     title = nxfmt.sarc((romfs / "Pack/TitleBG.pack").read_bytes())
     quests = nxfmt.byml(title["Quest/QuestProduct.sbquestpack"])
     boot = nxfmt.sarc((romfs / "Pack/Bootup_USen.pack").read_bytes())
     msg = nxfmt.sarc(boot["Message/Msg_USen.product.ssarc"])
     places = nxfmt.msbt_texts(msg["StaticMsg/LocationMarker.msbt"])
+    actor_names = {}
+    for key in msg:
+        if key.startswith("ActorType/") and key.endswith(".msbt"):
+            actor_names.update(nxfmt.msbt_texts(msg[key]))
 
     placed = {}   # actor -> [(x, z)]
     markers = {}  # location key -> [(x, z)]
@@ -97,8 +122,8 @@ def main():
             if message:
                 markers.setdefault(message, []).append((x, z))
 
-    out = ["# BOTW_UNEXPLORED_QUESTS 2"]
-    step_count = marked = 0
+    out = ["# BOTW_UNEXPLORED_QUESTS 3"]
+    step_count = marked = with_giver = with_reward = 0
     how = {"giver": 0, "giver nearest the location": 0, "location": 0, "step marker": 0, "none": 0}
     for q in quests:
         kind = KINDS.get(q.get("Type"))
@@ -136,9 +161,13 @@ def main():
         texts = nxfmt.msbt_texts(msg[key]) if key in msg else {}
         title_text = texts.get("QL_%s_Name" % name, name)
         desc = texts.get("QL_%s_Desc" % name) or next((v for k, v in texts.items() if not k.endswith("_Name")), "")
+        giver = clean(actor_names.get("%s_Name" % (q.get("Orderer") or ""), ""))
+        reward = rewards.get(crc(start), "")
+        with_giver += bool(giver)
+        with_reward += bool(reward)
         out.append("\t".join([kind, "1" if q.get("AocVersion") else "0", str(crc(start)), str(crc(finish)),
                               str(crc(requires)), "%.2f" % where[0], "%.2f" % where[1], clean(title_text),
-                              clean(places.get(location, "")), clean(desc)]))
+                              clean(places.get(location, "")), clean(desc), giver, reward]))
         for i, (step, following) in enumerate(zip(steps, steps[1:])):
             points = []
             for marker in (following.get("IndicatorLocations") or []) + (following.get("IndicatorActors") or []):
@@ -155,6 +184,8 @@ def main():
     sys.stdout.buffer.write(("\n".join(out) + "\n").encode("utf-8"))  # UTF-8 whatever the console uses
     print("positions:", how, file=sys.stderr)
     print("steps:", step_count, "with the game's marker:", marked, file=sys.stderr)
+    print("with a giver's name:", with_giver, "with a reward:", with_reward, "of", len(rewards), "rewards read",
+          file=sys.stderr)
 
 
 if __name__ == "__main__":

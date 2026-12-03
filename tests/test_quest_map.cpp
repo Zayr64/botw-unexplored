@@ -1,5 +1,5 @@
 // The reader of quests.txt (QuestMap): what a good line gives, what is skipped, what is not such a file; the steps of
-// version 2 and the step a quest in progress is at.
+// version 2, the giver and reward of version 3 and the step a quest in progress is at.
 // QUESTS_FILE: a real quests.txt (made from the game's files, never in the repository) to read too; with QUESTS_SAVE
 // (a game_data.sav) the quests in progress in that save are counted.
 #include <cassert>
@@ -35,14 +35,14 @@ int main()
     assert(a.x > 3352.3f && a.x < 3352.5f && a.z > 2138.8f && a.z < 2138.9f);
     assert(a.name == "The Weapon Connoisseur" && a.location == "Hateno Village" &&
            a.description == "A young man wants a weapon.");
-    assert(a.steps.empty());
+    assert(a.steps.empty() && a.giver.empty() && a.reward.empty());
     const QuestMap::Entry& b = entries[1];
     assert(b.shrine && b.dlc && b.requiresHash == 44 && b.x == -10.0f && b.location.empty() && b.description.empty());
 
     assert(!QuestMap::Parse("something else\nside\t0\t1\t2\t0\t0\t0\tA\tB\tC\n", entries) && entries.empty());
     assert(!QuestMap::Parse("", entries));
     assert(QuestMap::Parse("# BOTW_UNEXPLORED_QUESTS 1\n", entries) && entries.empty());
-    assert(!QuestMap::Parse("# BOTW_UNEXPLORED_QUESTS 3\n", entries));
+    assert(!QuestMap::Parse("# BOTW_UNEXPLORED_QUESTS 4\n", entries));
     assert(!QuestMap::Load("this/file/does/not/exist.txt") && QuestMap::Entries().empty());
 
     // Version 2: main quests, and the steps after each quest (all but the last)
@@ -70,6 +70,24 @@ int main()
     const QuestMap::Entry& mainQuest = entries[1];
     assert(mainQuest.main && !mainQuest.shrine && mainQuest.steps.size() == 2 && mainQuest.steps[1].ends);
     assert(entries[2].name == "Bad steps" && entries[2].steps.empty());
+    assert(four.giver.empty() && four.reward.empty());
+
+    // Version 3: version 2 with the giver and the reward after the description, either may be empty; a quest line
+    // without them (ten fields) is skipped, with its steps
+    const std::string v3 =
+        "# BOTW_UNEXPLORED_QUESTS 3\n"
+        "side\t0\t100\t199\t0\t10\t20\tWith both\tPlace\tText\tSomeone\t2 Things\n"
+        "step\t100\t0\t\tTaken\n"
+        "shrine\t0\t200\t299\t0\t0\t0\tWith neither\t\t\t\t\n"
+        "side\t0\t300\t399\t0\t0\t0\tTen fields\tPlace\tText\n"
+        "step\t300\t0\t\tBelongs to the skipped quest\n";
+    std::vector<QuestMap::Entry> v3Entries;
+    assert(QuestMap::Parse(v3, v3Entries));
+    assert(v3Entries.size() == 2);
+    assert(v3Entries[0].giver == "Someone" && v3Entries[0].reward == "2 Things" && v3Entries[0].description == "Text");
+    assert(v3Entries[0].steps.size() == 1 && v3Entries[0].steps[0].text == "Taken");
+    assert(v3Entries[1].shrine && v3Entries[1].giver.empty() && v3Entries[1].reward.empty() &&
+           v3Entries[1].steps.empty());
 
     // The step a quest is at: the last one whose flag is set, once taken; -1 when not taken, done or ended early
     std::set<uint32_t> set;

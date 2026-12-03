@@ -11,6 +11,7 @@ namespace
 {
     const char* HeaderV1 = "# BOTW_UNEXPLORED_QUESTS 1";
     const char* HeaderV2 = "# BOTW_UNEXPLORED_QUESTS 2";
+    const char* HeaderV3 = "# BOTW_UNEXPLORED_QUESTS 3";
     std::vector<QuestMap::Entry> s_Entries;
     std::vector<uint32_t> s_Flags;
 
@@ -76,9 +77,11 @@ bool QuestMap::Parse(const std::string& text, std::vector<Entry>& entries)
         return false;
     if (!line.empty() && line.back() == '\r')
         line.pop_back();
-    const bool v2 = line == HeaderV2;
+    const bool v3 = line == HeaderV3;
+    const bool v2 = line == HeaderV2 || v3; // version 3 is version 2 with two more fields on each quest
     if (line != HeaderV1 && !v2)
         return false;
+    const size_t fields = v3 ? 12 : 10;
     bool lastKept = false; // whether the steps that follow belong to a quest that was read
     while (std::getline(input, line))
     {
@@ -98,7 +101,7 @@ bool QuestMap::Parse(const std::string& text, std::vector<Entry>& entries)
             continue;
         }
         lastKept = false;
-        if (f.size() != 10 || (f[0] != "side" && f[0] != "shrine" && !(v2 && f[0] == "main")) ||
+        if (f.size() != fields || (f[0] != "side" && f[0] != "shrine" && !(v2 && f[0] == "main")) ||
             (f[1] != "0" && f[1] != "1"))
             continue;
         Entry entry;
@@ -112,6 +115,11 @@ bool QuestMap::Parse(const std::string& text, std::vector<Entry>& entries)
         entry.name = f[7];
         entry.location = f[8];
         entry.description = f[9];
+        if (v3)
+        {
+            entry.giver = f[10];
+            entry.reward = f[11];
+        }
         entries.push_back(entry);
         lastKept = true;
     }

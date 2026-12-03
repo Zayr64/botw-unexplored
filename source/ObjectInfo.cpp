@@ -11,6 +11,7 @@
 #include "ObjectModel.h"
 #include "SavefileIO.h"
 #include "ShrineFlags.h"
+#include "ShrineTexts.h"
 #include "Ui.h"
 
 ObjectInfo::ObjectInfo()
@@ -111,6 +112,11 @@ void ObjectInfo::Render()
         top = Ui::PictureAndName(m_Picture, top, name) - 6.0f; // 0.2.3: the item's picture, as in the game's pouch
     else if (!name.empty())
         top = Ui::Paragraph(top, name, 0.50f, Ui::Colors::Gold) - 6.0f;
+    // A shrine's trial, under its name as at its entrance (0.2.5, shrines.txt)
+    if (isShrine)
+        if (const ShrineTexts::Entry* texts = ShrineTexts::Find(m_CompletionHash))
+            if (!texts->trial.empty())
+                top = Ui::Paragraph(top + 2.0f, texts->trial, 0.40f, Ui::Colors::Text) - 4.0f;
 
     // What was done and what is left, one line each
     if (m_Quest != nullptr && questStep >= 0)
@@ -136,6 +142,10 @@ void ObjectInfo::Render()
                         : Ui::StatusRow(top, Localization::Get(Text::QuestNotYet), Ui::Colors::TextDim, false);
         if (!m_Quest->location.empty())
             top = Ui::Paragraph(top - 2.0f, m_Quest->location, 0.40f, Ui::Colors::Text);
+        // Who to talk to, by the name the game gives them (0.2.5, quests.txt version 3)
+        if (!m_Quest->giver.empty())
+            top = Ui::Paragraph(top - 2.0f, Localization::Get(Text::QuestGivenBy) + m_Quest->giver, 0.40f,
+                                Ui::Colors::Text);
     }
     else if (found && Map::IsManuallyMarked(m_Type, m_CompletionHash))
         top = Ui::StatusRow(top, Localization::Get(Text::MarkedByYou), Ui::Colors::Good);
@@ -201,6 +211,11 @@ void ObjectInfo::Render()
     else if (boss == Data::BossType::Stalnox && !found)
         toDo(Text::OnlyAtNight);
 
+    // What finishing a quest gives, where known for sure: side quests only (0.2.5, quests.txt version 3). Under the
+    // quest log's text of a quest in progress, a little apart from it.
+    if (m_Quest != nullptr && !m_Quest->reward.empty())
+        top = Ui::Paragraph(top - (questStep >= 0 ? 8.0f : 2.0f), Localization::Get(Text::QuestReward) + m_Quest->reward,
+                            0.40f, Ui::Colors::Text);
     if (m_Quest != nullptr && questStep < 0 && !m_Quest->description.empty())
         top = Ui::Paragraph(top - 4.0f, m_Quest->description, 0.36f, Ui::Colors::TextDim);
 

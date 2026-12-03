@@ -10,6 +10,7 @@
 #include "Graphics/LineRenderer.h"
 #include "Graphics/Quad.h"
 #include "Graphics/ShapeBatch.h"
+#include "IconScale.h"
 #include "Legend.h"
 #include "Dialog.h"
 #include "MapObject.hpp"
@@ -22,6 +23,7 @@
 #include "Log.h"
 #include "Localization.h"
 #include "ShrineFlags.h"
+#include "ShrineTexts.h"
 #include "ManualProgress.h"
 #include "Navigation.h"
 #include "ModeChangeDecision.h"
@@ -43,6 +45,20 @@ namespace
     glm::vec2 s_NextMissingOrigin(0.0f);
     glm::vec2 s_NextMissingTarget(0.0f);
     int s_NextMissingRank = 0; // 0-based position in s_NextMissingList
+#ifdef BOTW_COMPANION
+    // 0.2.5: the icons drawn over the one A opened, that one first. Left/Right on its card step through them, the
+    // header says "1 of 3". ZL/ZR (the nearest missing ones) left the companion, unused.
+    struct StackMember
+    {
+        Data::ObjectType type;
+        uint32_t hash;
+        glm::vec2 position;
+    };
+    std::vector<StackMember> s_Stack;
+    int s_StackRank = 0;
+    // Icons closer than this on the screen, in texture pixels of an icon (most are 64), cover each other.
+    constexpr float StackTexturePixels = 40.0f;
+#endif
 
     // The map itself: 3000 x 2500 units centred on the origin.
     constexpr float MapHalfWidth = 1500.0f;
@@ -189,8 +205,12 @@ namespace
             add(Data::ObjectType::Shrine, Data::Shrines[i].hash, Map::m_Shrines[i].m_Position, Data::Shrines[i].displayName,
                 &Map::m_Shrines[i].m_Found, Map::m_Shrines[i].m_Pending);
         for (int i = 0; i < Data::DLCShrineCount; ++i)
-            add(Data::ObjectType::DLCShrine, Data::DLCShrines[i].hash, Map::m_DLCShrines[i].m_Position, noName,
-                &Map::m_DLCShrines[i].m_Found, Map::m_DLCShrines[i].m_Pending);
+        {
+            // Their names come from shrines.txt (the companion's); without it they have none
+            const ShrineTexts::Entry* texts = ShrineTexts::Find(Data::DLCShrines[i].hash);
+            add(Data::ObjectType::DLCShrine, Data::DLCShrines[i].hash, Map::m_DLCShrines[i].m_Position,
+                texts != nullptr ? texts->name : noName, &Map::m_DLCShrines[i].m_Found, Map::m_DLCShrines[i].m_Pending);
+        }
         for (int i = 0; i < Data::HinoxesCount; ++i)
             add(Data::ObjectType::Hinox, Data::Hinoxes[i].hash, Map::m_Hinoxes[i].m_Position, noName, &Map::m_Hinoxes[i].m_Found);
         for (int i = 0; i < Data::TalusesCount; ++i)
@@ -240,14 +260,17 @@ namespace
             add(Data::ObjectType::Quest, quests[i].startHash, Map::m_Quests[i].m_Position, quests[i].name,
                 now ? &Map::m_Quests[i].m_Found : &Map::m_LaterQuests[i].m_Found, false, -1, nullptr, &quests[i]);
         }
-        // The quests in progress: each marker of the current step
+        // The quests in progress: each marker of the current step, shown by a category of their own
+        const bool activeShown = Map::m_Legend->m_Show[IconButton::ButtonTypes::ActiveQuests];
         for (size_t i = 0; i < quests.size(); ++i)
             for (int k = 0; k < QuestMap::MaxMarkers; ++k)
             {
                 MapObject<Data::QuestActiveIcon>& active = Map::m_ActiveQuests[i * QuestMap::MaxMarkers + k];
-                if (!active.m_Excluded)
-                    add(Data::ObjectType::Quest, quests[i].startHash, active.m_Position, quests[i].name, &active.m_Found,
-                        false, -1, nullptr, &quests[i]);
+                if (active.m_Excluded)
+                    continue;
+                add(Data::ObjectType::Quest, quests[i].startHash, active.m_Position, quests[i].name, &active.m_Found,
+                    false, -1, nullptr, &quests[i]);
+                entries.back().visible = activeShown;
             }
     }
 
@@ -416,7 +439,12 @@ namespace
                                          : (Map::m_ObjectInfo->m_Found && *Map::m_ObjectInfo->m_Found);
             if (CanMarkByHand() && !found && !(objectCard && !MarkedByHand(Map::m_ObjectInfo->m_Type)))
                 add("Y", Text::HintMarkFound);
+#ifdef BOTW_COMPANION
+            if (!Map::NearestRankText().empty())
+                add("Left/Right", Text::HintOthersHere);
+#else
             add("ZL ZR", Text::HintPreviousNext);
+#endif
             add("B", Text::HintBack);
             add("X", Text::HintLegend);
         }
@@ -437,7 +465,6 @@ namespace
 #ifdef BOTW_COMPANION
             else
                 add("A", Text::HintAtAim);
-            add("ZL ZR", Text::HintNearest);
             if (HasPlayerPosition())
                 add("Y", Text::HintLink);
 #else
@@ -603,6 +630,13 @@ bool Map::Init()
         Log("MAP: quests:", static_cast<int>(QuestMap::Entries().size()));
     else
         Log("MAP: no quests.txt, no quests on the map");
+#ifdef BOTW_COMPANION
+    // The shrines' names and trials (0.2.5), from the SD card too
+    if (ShrineTexts::Load("sdmc:/switch/botw-companion/shrines.txt"))
+        Log("MAP: shrine texts read");
+    else
+        Log("MAP: no shrines.txt, shrine cards without the trial");
+#endif
     const int questSlots = std::max(1, static_cast<int>(QuestMap::Entries().size()));
     m_Quests = new MapObject<Data::QuestIcon>[questSlots];
     MapObject<Data::QuestIcon>::Init("romfs:/quest.png", questSlots);
@@ -1047,12 +1081,21 @@ void Map::Update()
     }
     else
         s_DpadHeldFrames = 0;
+#ifdef BOTW_COMPANION
+    // Left/Right on a card: the next or previous of the icons drawn over each other where A opened it
+    if (!imageViewerWasOpen && !modalDialogOpen && (m_ObjectInfo->m_IsOpen || m_KorokDialog->m_IsOpen))
+    {
+        if (buttonsPressed & HidNpadButton_Right)
+            StepStack(1);
+        else if (buttonsPressed & HidNpadButton_Left)
+            StepStack(-1);
+    }
+#else
     // ZR/ZL/R open the card of the object they pick, so they also work with a card or the legend open.
     if (!imageViewerWasOpen && !modalDialogOpen && (buttonsPressed & HidNpadButton_ZR))
         FocusMissing(1);
     else if (!imageViewerWasOpen && !modalDialogOpen && (buttonsPressed & HidNpadButton_ZL))
         FocusMissing(-1);
-#ifndef BOTW_COMPANION
     else if (!imageViewerWasOpen && !modalDialogOpen && (buttonsPressed & HidNpadButton_R))
         FocusNearestToCenter();
 #endif
@@ -1207,7 +1250,7 @@ void Map::Update()
                 m_Quests[i].Update(i == 0);
                 m_LaterQuests[i].Update(i == 0);
             }
-        if (m_Legend->m_Show[IconButton::ButtonTypes::Quests])
+        if (m_Legend->m_Show[IconButton::ButtonTypes::ActiveQuests])
             for (size_t i = 0; i < QuestMap::Entries().size() * QuestMap::MaxMarkers; i++)
                 m_ActiveQuests[i].Update(i == 0);
     }
@@ -1292,8 +1335,9 @@ void Map::Render()
         {
             MapObject<Data::QuestLaterIcon>::Render();
             MapObject<Data::QuestIcon>::Render();
-            MapObject<Data::QuestActiveIcon>::Render();
         }
+        if (m_Legend->m_Show[IconButton::ButtonTypes::ActiveQuests])
+            MapObject<Data::QuestActiveIcon>::Render();
         if (m_Legend->m_Show[IconButton::ButtonTypes::EnemyCamps])
             MapObject<Data::CampIcon>::Render();
         // The chests one keeps go over the others
@@ -1453,6 +1497,9 @@ void Map::Destroy()
 
 static void FocusObject(const MapEntry& target)
 {
+#ifdef BOTW_COMPANION
+    s_Stack.clear();
+#endif
     Map::m_TargetCameraPosition = target.position;
     Map::m_CursorPosition = target.position;
     Map::m_HasTargetCameraPosition = true;
@@ -1467,9 +1514,76 @@ bool Map::OpenNearestObject(const glm::vec2& mapPosition)
     const int best = ObjectAt(entries, mapPosition);
     if (best < 0)
         return false;
+#ifdef BOTW_COMPANION
+    // The others shown that this icon covers or that cover it, nearest first
+    const float radius = IconScale::ForZoom(m_Zoom) * StackTexturePixels;
+    std::vector<std::pair<float, int>> near;
+    for (int i = 0; i < static_cast<int>(entries.size()); ++i)
+    {
+        const MapEntry& entry = entries[i];
+        if (i == best || !entry.visible || !m_Legend->ShouldShow(*entry.found && !entry.pending))
+            continue;
+        const float distance = glm::distance(entry.position, entries[best].position);
+        if (distance <= radius)
+            near.push_back({distance, i});
+    }
+    std::stable_sort(near.begin(), near.end(),
+                     [](const std::pair<float, int>& a, const std::pair<float, int>& b) { return a.first < b.first; });
+    s_Stack.clear();
+    s_StackRank = 0;
+    if (!near.empty())
+    {
+        s_Stack.push_back({entries[best].type, entries[best].hash, entries[best].position});
+        for (const auto& item : near)
+            s_Stack.push_back({entries[item.second].type, entries[item.second].hash, entries[item.second].position});
+    }
+#endif
     OpenObject(entries[best]);
     return true;
 }
+
+#ifdef BOTW_COMPANION
+namespace
+{
+    // The open card is that of this member of the stack
+    bool IsOpenCard(const StackMember& member)
+    {
+        if (Map::m_KorokDialog->m_IsOpen)
+            return member.type == Data::ObjectType::Korok && Map::m_KorokDialog->m_KorokIndex >= 0 &&
+                   Map::m_KorokDialog->m_KorokIndex < Data::KoroksCount &&
+                   Data::Koroks[Map::m_KorokDialog->m_KorokIndex].hash == member.hash;
+        return Map::m_ObjectInfo->m_IsOpen && Map::m_ObjectInfo->m_Type == member.type &&
+               Map::m_ObjectInfo->m_CompletionHash == member.hash &&
+               Map::m_ObjectInfo->GetMapPosition() == member.position;
+    }
+
+    bool StackShown()
+    {
+        return s_Stack.size() > 1 && s_StackRank < static_cast<int>(s_Stack.size()) && IsOpenCard(s_Stack[s_StackRank]);
+    }
+}
+
+void Map::StepStack(int step)
+{
+    if (!StackShown())
+        return;
+    const int count = static_cast<int>(s_Stack.size());
+    const int rank = ((s_StackRank + step) % count + count) % count;
+    std::vector<MapEntry> entries;
+    CollectObjects(entries);
+    for (const MapEntry& entry : entries)
+    {
+        const StackMember& member = s_Stack[rank];
+        if (entry.type == member.type && entry.hash == member.hash && entry.position == member.position)
+        {
+            s_StackRank = rank;
+            OpenObject(entry); // the camera stays: they are at the same spot
+            return;
+        }
+    }
+    s_Stack.clear(); // the save was read again and that one is gone
+}
+#endif
 
 void Map::MarkSelectedObjectFound()
 {
@@ -1637,6 +1751,12 @@ std::string Map::SourceText(glm::vec3& dotColor, bool& hasDot, bool brief)
 
 std::string Map::NearestRankText()
 {
+#ifdef BOTW_COMPANION
+    if (!StackShown())
+        return std::string();
+    return std::to_string(s_StackRank + 1) + " " + Localization::Get(Localization::Text::Of) + " " +
+           std::to_string(s_Stack.size());
+#endif
     glm::vec2 selected;
     if (!s_NextMissingActive || !SelectedObjectPosition(selected) || selected != s_NextMissingTarget)
         return std::string();
