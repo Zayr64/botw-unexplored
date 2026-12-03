@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <ctime>
 #include <vector>
 #include <switch.h>
@@ -311,6 +313,158 @@ namespace
         Map::m_ObjectInfo->SetOpen(true);
     }
 
+#ifdef COMPANION_LOG_CARDS
+    // Every card of the map in each of its states, once, drawn into a frame and thrown away: how tall its content is
+    // (CARD and KOROK, in units of the virtual screen from the top of the panel), against the room down to the
+    // coordinates (CARDROOM). For the cards of item 5, stage 2 (03/12).
+    void MeasureCards()
+    {
+        using Data::ObjectType;
+        const float top = Ui::Top();
+        const float limit = Ui::CardContentLimit();
+        printf("CARDROOM\t%.1f\t%.1f\t%.1f\n", top, limit, top - limit);
+        static const std::string noName;
+        bool found = false;
+        // CARD_SHOW="<variant>|<name>" (as CARD and KOROK print them): that card stays open afterwards, for screenshots
+        const char* showEnv = getenv("CARD_SHOW");
+        const std::string show = showEnv != nullptr ? showEnv : "";
+        static bool showFound = false;
+        struct Shown
+        {
+            bool set = false;
+            ObjectType type;
+            uint32_t hash;
+            std::string name;
+            const Data::Chest* chest;
+            const QuestMap::Entry* quest;
+            bool found;
+            int step;
+            bool noMarker;
+        } shown;
+        const auto card = [&](ObjectType type, uint32_t hash, const std::string& name, const Data::Chest* chest,
+                              const QuestMap::Entry* quest, const char* variant)
+        {
+            Map::m_ObjectInfo->SetObject(type, hash, glm::vec2(0.0f), name, &found, chest, quest);
+            Map::m_ObjectInfo->m_IsOpen = true;
+            Map::m_ObjectInfo->Render();
+            const std::string label = quest != nullptr ? quest->name
+                : chest != nullptr && chest->item < Data::ChestItemNamesCount ? std::string(Data::ChestItemNames[chest->item])
+                : name;
+            printf("CARD\t%d\t%s\t%.1f\t%08x\t%s\n", static_cast<int>(type), variant,
+                   top - Map::m_ObjectInfo->m_LastBottom, hash, label.c_str());
+            if (!shown.set && (show == std::string(variant) + "|" + label ||
+                               show == std::string(variant) + "|" + label + "|" + std::to_string(static_cast<int>(type))))
+                shown = {true, type, hash, name, chest, quest, found, ObjectInfo::s_ForceStep, ObjectInfo::s_ForceNoMarker};
+            Map::m_Font.BeginBatch();
+        };
+        const auto both = [&](ObjectType type, uint32_t hash, const std::string& name, const Data::Chest* chest = nullptr)
+        {
+            found = false;
+            card(type, hash, name, chest, nullptr, "missing");
+            found = true;
+            card(type, hash, name, chest, nullptr, "done");
+        };
+        ObjectInfo::s_ForceNote = true;
+        for (int i = 0; i < Data::ShrineCount; ++i)
+            both(ObjectType::Shrine, Data::Shrines[i].hash, Data::Shrines[i].displayName);
+        for (int i = 0; i < Data::DLCShrineCount; ++i)
+        {
+            const ShrineTexts::Entry* texts = ShrineTexts::Find(Data::DLCShrines[i].hash);
+            both(ObjectType::DLCShrine, Data::DLCShrines[i].hash, texts != nullptr ? texts->name : noName);
+        }
+        for (int i = 0; i < Data::HinoxesCount; ++i)
+            both(ObjectType::Hinox, Data::Hinoxes[i].hash, noName);
+        for (int i = 0; i < Data::TalusesCount; ++i)
+            both(ObjectType::Talus, Data::Taluses[i].hash, noName);
+        for (int i = 0; i < Data::MoldugasCount; ++i)
+            both(ObjectType::Molduga, Data::Moldugas[i].hash, noName);
+        for (int i = 0; i < Data::LocationsCount; ++i)
+            both(ObjectType::Location, Data::Locations[i].hash, Data::Locations[i].displayName);
+        for (int i = 0; i < Map::TowerCount; ++i)
+            if (Map::m_TowerLocations[i])
+                both(ObjectType::Tower, Map::m_TowerLocations[i]->hash, Map::m_TowerLocations[i]->displayName);
+        for (int i = 0; i < Map::FairyCount; ++i)
+            if (Map::m_FairyLocations[i])
+                both(ObjectType::GreatFairy, Map::m_FairyLocations[i]->hash, Map::m_FairyLocations[i]->displayName);
+        for (int i = 0; i < Data::LynelsCount; ++i)
+            both(ObjectType::Lynel, Data::Lynels[i].hash, noName);
+        const auto chests = [&](const Data::Chest* table, int count)
+        {
+            for (int i = 0; i < count; ++i)
+                both(ObjectType::SpecialChest, table[i].hash, noName, &table[i]);
+        };
+        chests(Data::ArmorChests, Data::ArmorChestsCount);
+        chests(Data::WeaponChests, Data::WeaponChestsCount);
+        chests(Data::MaterialChests, Data::MaterialChestsCount);
+        for (size_t i = 0; i < Map::m_CampChests.size(); ++i)
+            both(ObjectType::EnemyCamp, Map::m_CampChests[i]->hash, noName, Map::m_CampChests[i]);
+        for (int i = 0; i < Data::WallsCount; ++i)
+            both(ObjectType::BreakableWall, Data::Walls[i].hash, noName);
+        found = false;
+        for (const QuestMap::Entry& quest : QuestMap::Entries())
+        {
+            ObjectInfo::s_ForceStep = -1;
+            card(ObjectType::Quest, quest.startHash, quest.name, nullptr, &quest, "nottaken");
+            for (size_t k = 0; k < quest.steps.size(); ++k)
+            {
+                ObjectInfo::s_ForceStep = static_cast<int>(k);
+                ObjectInfo::s_ForceNoMarker = false;
+                const std::string marker = "step" + std::to_string(k);
+                card(ObjectType::Quest, quest.startHash, quest.name, nullptr, &quest, marker.c_str());
+                ObjectInfo::s_ForceNoMarker = true;
+                const std::string noMarker = "step" + std::to_string(k) + "-nomarker";
+                card(ObjectType::Quest, quest.startHash, quest.name, nullptr, &quest, noMarker.c_str());
+            }
+        }
+        ObjectInfo::s_ForceStep = -99;
+        ObjectInfo::s_ForceNoMarker = false;
+        ObjectInfo::s_ForceNote = false;
+        Map::m_ObjectInfo->m_IsOpen = false;
+
+        for (int i = 0; i < Data::KoroksCount; ++i)
+        {
+            Map::m_KorokDialog->SetSeed(Map::m_Koroks[i].m_ObjectData->zeldaDungeonId, i);
+            Map::m_KorokDialog->m_IsOpen = true;
+            for (int f = 0; f < 2; ++f)
+            {
+                KorokDialog::s_ForceFound = f;
+                Map::m_KorokDialog->Render();
+                printf("KOROK\t%d\t%s\t%.1f\t%.1f\t%s\n", Map::m_KorokDialog->m_Seed, f ? "done" : "missing",
+                       top - Map::m_KorokDialog->m_LastBottom, Map::m_KorokDialog->m_LastImageHeight,
+                       Map::m_KorokDialog->m_Text.c_str());
+                Map::m_Font.BeginBatch();
+            }
+        }
+        KorokDialog::s_ForceFound = -1;
+        Map::m_KorokDialog->m_IsOpen = false;
+        fflush(stdout);
+
+        if (shown.set)
+        {
+            showFound = shown.found;
+            Map::m_ObjectInfo->SetObject(shown.type, shown.hash, Map::m_CameraPosition, shown.name, &showFound, shown.chest,
+                                         shown.quest);
+            ObjectInfo::s_ForceStep = shown.quest != nullptr ? shown.step : -99;
+            ObjectInfo::s_ForceNoMarker = shown.noMarker;
+            ObjectInfo::s_ForceNote = true;
+            Map::m_ObjectInfo->SetOpen(true);
+        }
+        else if (show.size() > 2 && show.find("|#") != std::string::npos)
+        {
+            const std::string variant = show.substr(0, show.find('|'));
+            const int seed = atoi(show.c_str() + show.find("|#") + 2);
+            for (int i = 0; i < Data::KoroksCount; ++i)
+                if (Map::m_Koroks[i].m_ObjectData->zeldaDungeonId == seed)
+                {
+                    Map::m_KorokDialog->SetSeed(seed, i);
+                    KorokDialog::s_ForceFound = variant == "done" ? 1 : 0;
+                    Map::m_KorokDialog->SetOpen(true);
+                    break;
+                }
+        }
+    }
+#endif
+
     // A ring that breathes around the object whose card is open.
     // The Hero's Path: a line of one width on the screen at every zoom, over the map and under the icons. Points
     // closer than a pixel and a half to the last one drawn are skipped (the overview has tens of thousands), and only
@@ -429,6 +583,9 @@ namespace
         if (Map::m_Legend->m_IsOpen)
         {
             add("A", Text::HintShowHide);
+#ifdef BOTW_COMPANION
+            add("ZR", Text::HeroPath);
+#endif
             add("B", Text::HintClose);
         }
         else if (korokCard || objectCard)
@@ -467,6 +624,7 @@ namespace
                 add("A", Text::HintAtAim);
             if (HasPlayerPosition())
                 add("Y", Text::HintLink);
+            add("ZR", Text::HeroPath);
 #else
             add("ZL ZR", Text::HintNearest);
             add("R", Text::HintAtAim);
@@ -1090,6 +1248,13 @@ void Map::Update()
         else if (buttonsPressed & HidNpadButton_Left)
             StepStack(-1);
     }
+    // ZR shows or hides the Hero's Path, on the map and with the legend open (chosen by the user on 03/12 over reaching
+    // its key in the legend, where up and down had to go around the columns to it)
+    else if (!imageViewerWasOpen && !modalDialogOpen && SavefileIO::LoadedSavefile && (buttonsPressed & HidNpadButton_ZR))
+    {
+        const bool on = m_Legend->m_Buttons[IconButton::HeroPath]->Click(m_Legend);
+        Ui::Toast(Localization::Get(on ? Localization::Text::HeroPathOn : Localization::Text::HeroPathOff));
+    }
 #else
     // ZR/ZL/R open the card of the object they pick, so they also work with a card or the legend open.
     if (!imageViewerWasOpen && !modalDialogOpen && (buttonsPressed & HidNpadButton_ZR))
@@ -1367,6 +1532,16 @@ void Map::Render()
     glm::mat4 emptyViewMatrix(1.0);
     m_Font.m_ViewMatrix = &emptyViewMatrix;
     m_Font.BeginBatch();
+#ifdef COMPANION_LOG_CARDS
+    static bool measured = false;
+    if (!measured && SavefileIO::LoadedSavefile)
+    {
+        measured = true;
+        MeasureCards();
+        Ui::FlushShapes();
+        m_Font.BeginBatch();
+    }
+#endif
 
     if (m_LoadMasterMode)
         m_MasterModeIcon.Render();

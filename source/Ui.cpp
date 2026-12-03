@@ -1,6 +1,7 @@
 #include "Ui.h"
 
 #include <cmath>
+#include <cstdio>
 #include <sstream>
 
 #include <glm/geometric.hpp>
@@ -371,6 +372,10 @@ float Ui::CardHeader(TexturedQuad* icon, float iconHeight, const std::string& pl
         textLeft = left + 56.0f;
     }
     const float titleWidth = PanelInner() - (textLeft - left);
+#ifdef COMPANION_LOG_CARDS
+    if (TextWidth(title, 0.50f) > titleWidth)
+        printf("TITLEOVER\t%.1f\t%.1f\t%s\n", TextWidth(title, 0.50f), titleWidth, plainTitle.c_str());
+#endif
     if (subtitle.empty())
         Text(title, glm::vec2(textLeft, top - 66.0f), 0.50f, Colors::Text, ALIGN_LEFT, titleWidth);
     else
@@ -382,17 +387,98 @@ float Ui::CardHeader(TexturedQuad* icon, float iconHeight, const std::string& pl
     return top - 120.0f;
 }
 
+float Ui::CardHeaderNamed(TexturedQuad* icon, float iconHeight, const std::string& plainType, const std::string& name,
+                          const std::string& rank)
+{
+    if (name.empty())
+        return CardHeader(icon, iconHeight, plainType, rank);
+    const std::string type = SwitchStyle::Title(Map::m_Font, plainType);
+    const float left = PanelLeft();
+    const float top = Top();
+    float textLeft = left;
+    if (icon && icon->m_Texture && icon->m_Texture->m_Height > 0)
+    {
+        icon->m_ProjectionMatrix = Projection();
+        icon->m_ViewMatrix = nullptr;
+        icon->m_Scale = iconHeight / static_cast<float>(icon->m_Texture->m_Height);
+        icon->m_Position = glm::vec2(left + 22.0f, top - 62.0f);
+        textLeft = left + 56.0f;
+    }
+    const float width = PanelInner() - (textLeft - left);
+    const float rankWidth = rank.empty() ? 0.0f : TextWidth(rank, SmallText) + 12.0f;
+    Text(type, glm::vec2(textLeft, top - 46.0f), 0.44f, Colors::Text, ALIGN_LEFT, width - rankWidth);
+    if (!rank.empty())
+        Text(rank, glm::vec2(left + PanelInner(), top - 46.0f), SmallText, Colors::Accent, ALIGN_RIGHT);
+    const glm::vec2 size = Text(name, glm::vec2(textLeft, top - 78.0f), 0.50f, Colors::Gold, ALIGN_LEFT, width);
+    const float lastBaseline = top - 78.0f - size.y;
+    const float line = lastBaseline - 18.0f;
+    Shapes().AddRect(left, line - 1.0f, left + PanelInner(), line, Colors::Hairline);
+    return line - 18.0f;
+}
+
+float Ui::CardPicture(TexturedQuad* picture, float top)
+{
+    const float left = PanelLeft(), box = 88.0f, inner = 76.0f;
+    Shapes().AddRoundedRect(left, top - box, left + box, top, SwitchStyle::Corner(10.0f), SwitchStyle::Lift(0.06f));
+    picture->m_ProjectionMatrix = Projection();
+    picture->m_ViewMatrix = nullptr;
+    picture->m_Scale = inner / static_cast<float>(std::max(picture->m_Texture->m_Width, picture->m_Texture->m_Height));
+    picture->m_Position = glm::vec2(left + box * 0.5f, top - box * 0.5f);
+    return top - box - 14.0f;
+}
+
+size_t Ui::CardBegin()
+{
+    if (!CardBlock)
+        PanelBackground();
+    return Shapes().Mark();
+}
+
+void Ui::CardEnd(size_t mark, float contentBottom)
+{
+    if (!CardBlock)
+        return;
+    const size_t from = Shapes().Mark();
+    if (from < mark)
+        return; // the shapes were drawn in between: nothing left to go under
+    // The block: the column cut a little under the content
+    const float bottom = CardBottom(contentBottom);
+    Shapes().AddRect(Left(), bottom, Left() + PanelWidth, Top(), Colors::Panel);
+    Shapes().AddRect(Left() + PanelWidth, bottom, Left() + PanelWidth + 1.0f, Top(), Colors::Hairline);
+    Shapes().AddRect(Left(), bottom - 1.0f, Left() + PanelWidth + 1.0f, bottom, Colors::Hairline);
+    SwitchStyle::PanelFrame(Shapes(), Left(), bottom, Left() + PanelWidth, Top(), 7.0f);
+    Shapes().MoveUnder(mark, from);
+}
+
+float Ui::CardBottom(float contentBottom)
+{
+    if (!CardBlock)
+        return Bottom();
+    return std::max(contentBottom - 20.0f, Bottom() + FooterHeight + 8.0f);
+}
+
+float Ui::CardContentLimit()
+{
+    if (!CardBlock)
+        return Bottom() + FooterHeight + 16.0f + CapHeightPerScale * SmallText;
+    return Bottom() + FooterHeight + 20.0f;
+}
+
 float Ui::StatusRow(float top, const std::string& text, const glm::vec3& dotColor, bool filled)
 {
     const float left = PanelLeft();
-    const float baseline = top - CapHeightPerScale * 0.40f;
-    const glm::vec2 center(left + 7.0f, baseline + 6.5f);
+    const float baseline = top - CapHeightPerScale * CardText;
+    const glm::vec2 center(left + 7.0f, baseline + 16.25f * CardText);
     if (filled)
         Shapes().AddCircle(center, 5.5f, WithAlpha(dotColor, 1.0f));
     else
         Shapes().AddRing(center, 3.5f, 5.5f, WithAlpha(dotColor, 1.0f));
-    Text(text, glm::vec2(left + 24.0f, baseline), 0.40f, Colors::Text);
-    return top - 30.0f;
+    Text(text, glm::vec2(left + 24.0f, baseline), CardText, Colors::Text);
+#ifdef COMPANION_LOG_CARDS
+    if (TextWidth(text, CardText) > PanelInner() - 24.0f)
+        printf("ROWOVER\t%.1f\t%.1f\t%s\n", TextWidth(text, CardText), PanelInner() - 24.0f, text.c_str());
+#endif
+    return top - 10.0f - 50.0f * CardText;
 }
 
 float Ui::Paragraph(float top, const std::string& text, float scale, const glm::vec3& color)
@@ -404,25 +490,25 @@ float Ui::Paragraph(float top, const std::string& text, float scale, const glm::
 
 float Ui::PictureAndName(TexturedQuad* picture, float top, const std::string& name)
 {
-    const float left = PanelLeft(), box = 88.0f, inner = 76.0f;
-    Shapes().AddRoundedRect(left, top - box, left + box, top, SwitchStyle::Corner(10.0f), SwitchStyle::Lift(0.06f));
-    picture->m_ProjectionMatrix = Projection();
-    picture->m_ViewMatrix = nullptr;
-    picture->m_Scale = inner / static_cast<float>(std::max(picture->m_Texture->m_Width, picture->m_Texture->m_Height));
-    picture->m_Position = glm::vec2(left + box * 0.5f, top - box * 0.5f);
+    const float left = PanelLeft(), box = 88.0f;
+    const float next = CardPicture(picture, top);
     // The name beside it, in the middle of the box's height when it is short
     const float textLeft = left + box + 16.0f, width = PanelInner() - box - 16.0f, scale = 0.46f;
     const int lines = std::max(1, std::min(3, LineCount(name, scale, width)));
+#ifdef COMPANION_LOG_CARDS
+    if (LineCount(name, scale, width) > 2)
+        printf("PICNAME\t%d\t%s\n", LineCount(name, scale, width), name.c_str());
+#endif
     const float lineH = 50.0f * scale;
     const float baseline = top - box * 0.5f + lines * lineH * 0.5f - CapHeightPerScale * scale;
     Text(name, glm::vec2(textLeft, baseline), scale, Colors::Gold, ALIGN_LEFT, width);
-    return top - box - 14.0f;
+    return next;
 }
 
 float Ui::Note(float top, const std::string& text)
 {
     const float left = PanelLeft(), baseline = top - 30.0f, indent = 14.0f;
-    const glm::vec2 size = Text(text, glm::vec2(left + indent, baseline), 0.40f, Colors::Text, ALIGN_LEFT, PanelInner() - indent);
+    const glm::vec2 size = Text(text, glm::vec2(left + indent, baseline), CardText, Colors::Text, ALIGN_LEFT, PanelInner() - indent);
     Shapes().AddRoundedRect(left, baseline - size.y - 5.0f, left + 4.0f, baseline + 18.0f, 2.0f, WithAlpha(Colors::Warn, 1.0f));
     return baseline - size.y - 20.0f;
 }

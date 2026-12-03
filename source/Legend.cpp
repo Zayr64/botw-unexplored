@@ -68,6 +68,19 @@ namespace
         return 1;
     }
 
+    // Whether the panel draws a category's place and takes touches on it. The BotW Companion draws no key for the
+    // Hero's Path: ZR shows or hides it and the map shows whether it is on (chosen by the user on 03/12, over a key that
+    // only showed the distance and whether it was on).
+    bool OnPanel(unsigned int type)
+    {
+#ifdef BOTW_COMPANION
+        return static_cast<int>(type) != HeaderKey;
+#else
+        (void)type;
+        return true;
+#endif
+    }
+
     float ColumnWidth()
     {
         return (Ui::PanelInner() - ColumnGap * (Columns - 1)) / Columns;
@@ -205,6 +218,8 @@ void Legend::Update()
 
                 for (unsigned int i = 0; i < m_Buttons.size(); i++)
                 {
+                    if (!OnPanel(i))
+                        continue;
                     IconButton* button = m_Buttons[i];
 
                     float left = button->m_Position.x;
@@ -227,15 +242,22 @@ void Legend::Update()
         }
     }
 
+#ifdef BOTW_COMPANION
+    // Up and down go around the first column and the second: the Hero's Path has no key (see OnPanel).
+    constexpr int FirstPlace = 1;
+#else
     // Up and down go around: the key in the header, the first column, the second
+    constexpr int FirstPlace = 0;
+#endif
+    constexpr int Places = PlaceCount - FirstPlace;
     if (buttonsPressed & HidNpadButton_Down)
     {
-        m_HighlightedButton = (m_HighlightedButton + 1) % PlaceCount;
+        m_HighlightedButton = FirstPlace + (m_HighlightedButton - FirstPlace + 1) % Places;
         UpdateSelectedButton();
     }
     if (buttonsPressed & HidNpadButton_Up)
     {
-        m_HighlightedButton = (m_HighlightedButton + PlaceCount - 1) % PlaceCount;
+        m_HighlightedButton = FirstPlace + (m_HighlightedButton - FirstPlace + Places - 1) % Places;
         UpdateSelectedButton();
     }
     // Left and right go to the same row of the other column; the key stays
@@ -287,13 +309,15 @@ void Legend::Render()
     }
 
     // What the game calls map completion (Koroks, shrines and locations), in the header's first column as a cell's
-    // count, name and bar, with no tile or toggle: it switches nothing. The Hero's Path key is in the second.
+    // count, name and bar, with no tile or toggle: it switches nothing. The Hero's Path key is in the second (not in the
+    // BotW Companion, see OnPanel).
     const int found = MapEntriesFound();
     const float headerTop = top - layout.header;
     Ui::ProgressBar(left + 10.0f, headerTop - layout.rowHeight + 6.0f, ColumnWidth() - 20.0f, 3.0f,
                     static_cast<float>(found) / static_cast<float>(MapCompletion::TotalEntries), Ui::Colors::Gold);
     for (unsigned int i = 0; i < m_Buttons.size(); i++)
-        m_Buttons[i]->DrawShapes();
+        if (OnPanel(i))
+            m_Buttons[i]->DrawShapes();
     Ui::FlushShapes();
     Ui::Text(MapCompletion::Format(MapCompletion::Hundredths(found), '.'), glm::vec2(left + 10.0f, headerTop - 26.0f),
              0.38f, Ui::Colors::Text);
@@ -302,6 +326,8 @@ void Legend::Render()
 
     for (unsigned int i = 0; i < m_Buttons.size(); i++)
     {
+        if (!OnPanel(i))
+            continue;
         m_Buttons[i]->DrawIcon();
         m_Buttons[i]->DrawText();
     }

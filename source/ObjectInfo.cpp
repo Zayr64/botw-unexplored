@@ -14,6 +14,12 @@
 #include "ShrineTexts.h"
 #include "Ui.h"
 
+#ifdef COMPANION_LOG_CARDS
+int ObjectInfo::s_ForceStep = -99;
+bool ObjectInfo::s_ForceNoMarker = false;
+bool ObjectInfo::s_ForceNote = false;
+#endif
+
 ObjectInfo::ObjectInfo()
 {
 }
@@ -78,20 +84,25 @@ void ObjectInfo::Render()
     const bool found = m_Found && *m_Found;
     const bool isShrine = m_Type == Data::ObjectType::Shrine || m_Type == Data::ObjectType::DLCShrine;
 
-    Ui::PanelBackground();
+    const size_t mark = Ui::CardBegin();
     // The title of a chest is its group, which the legend shows as one category; that of a quest, its kind
     const std::string questTitle = m_Quest == nullptr ? std::string()
         : Localization::Get(m_Quest->main ? Text::MainQuestTitle
                             : m_Quest->shrine ? Text::ShrineQuestTitle : Text::SideQuestTitle) +
               (m_Quest->dlc ? " (DLC)" : "");
     const auto isSet = [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); };
+#ifdef COMPANION_LOG_CARDS
+    int questStep = m_Quest != nullptr ? QuestMap::CurrentStep(*m_Quest, isSet) : -1;
+    if (m_Quest != nullptr && s_ForceStep != -99)
+        questStep = s_ForceStep;
+#else
     const int questStep = m_Quest != nullptr ? QuestMap::CurrentStep(*m_Quest, isSet) : -1;
+#endif
     const std::string& title = m_Quest != nullptr ? questTitle
         : m_Type == Data::ObjectType::SpecialChest && m_Chest != nullptr
         ? Localization::Get(static_cast<Text>(static_cast<int>(Text::ArmorChests) +
                                               static_cast<int>(Data::GroupOf(m_Chest->contents))))
         : Localization::GetObjectTypeName(m_Type);
-    float top = Ui::CardHeader(m_Icon, 40.0f, title, Map::NearestRankText());
 
     // A chest's name is what it holds ("Bomb Arrow x10"); until zayr18 it was hidden behind two presses of A.
     // That of a Hinox or a Talus is its type (zayr39).
@@ -108,15 +119,23 @@ void ObjectInfo::Render()
         ? Localization::Get(static_cast<Text>(
               static_cast<int>(Text::RedLynel) +
               static_cast<int>(Data::LynelTypeAt(*lynel, SavefileIO::CurrentState.enemyLevel)))) : m_Name;
-    if (!name.empty() && m_Picture && m_Picture->m_Texture && m_Picture->m_Texture->m_Height > 0)
-        top = Ui::PictureAndName(m_Picture, top, name) - 6.0f; // 0.2.3: the item's picture, as in the game's pouch
-    else if (!name.empty())
+    // In the block the name is in the header, under the type; in the column, under the header
+    float top = Ui::CardBlock ? Ui::CardHeaderNamed(m_Icon, 40.0f, title, name, Map::NearestRankText())
+                              : Ui::CardHeader(m_Icon, 40.0f, title, Map::NearestRankText());
+    // 0.2.3: a chest's item in a picture, as in the game's pouch. In the block it stays in the body, the icon of the
+    // group in the header as in every card (the user, 03/12, over the picture in the icon's place).
+    const bool hasPicture = !name.empty() && m_Picture && m_Picture->m_Texture && m_Picture->m_Texture->m_Height > 0;
+    if (Ui::CardBlock && hasPicture)
+        top = Ui::CardPicture(m_Picture, top) - 6.0f;
+    else if (hasPicture)
+        top = Ui::PictureAndName(m_Picture, top, name) - 6.0f;
+    else if (!Ui::CardBlock && !name.empty())
         top = Ui::Paragraph(top, name, 0.50f, Ui::Colors::Gold) - 6.0f;
     // A shrine's trial, under its name as at its entrance (0.2.5, shrines.txt)
     if (isShrine)
         if (const ShrineTexts::Entry* texts = ShrineTexts::Find(m_CompletionHash))
             if (!texts->trial.empty())
-                top = Ui::Paragraph(top + 2.0f, texts->trial, 0.40f, Ui::Colors::Text) - 4.0f;
+                top = Ui::Paragraph(top + 2.0f, texts->trial, Ui::CardText, Ui::Colors::Text) - 4.0f;
 
     // What was done and what is left, one line each
     if (m_Quest != nullptr && questStep >= 0)
@@ -126,12 +145,16 @@ void ObjectInfo::Render()
         top = Ui::StatusRow(top, Localization::Get(Text::QuestInProgress), Ui::Colors::Warn, false);
         const std::string& stepText = m_Quest->steps[questStep].text;
         if (!stepText.empty())
-            top = Ui::Paragraph(top - 2.0f, stepText, 0.40f, Ui::Colors::Text);
+            top = Ui::Paragraph(top - 2.0f, stepText, Ui::CardText, Ui::Colors::Text);
+#ifdef COMPANION_LOG_CARDS
+        if (s_ForceNoMarker || QuestMap::ActiveMarkers(*m_Quest, questStep, isSet).empty())
+#else
         if (QuestMap::ActiveMarkers(*m_Quest, questStep, isSet).empty())
+#endif
         {
-            top = Ui::Paragraph(top - 2.0f, Localization::Get(Text::QuestNoMarker), 0.36f, Ui::Colors::TextDim);
+            top = Ui::Paragraph(top - 2.0f, Localization::Get(Text::QuestNoMarker), Ui::CardSmall, Ui::Colors::TextDim);
             if (!m_Quest->location.empty())
-                top = Ui::Paragraph(top - 2.0f, m_Quest->location, 0.40f, Ui::Colors::Text);
+                top = Ui::Paragraph(top - 2.0f, m_Quest->location, Ui::CardText, Ui::Colors::Text);
         }
     }
     else if (m_Quest != nullptr)
@@ -141,10 +164,10 @@ void ObjectInfo::Render()
         top = available ? Ui::StatusRow(top, Localization::Get(Text::QuestNotTaken), Ui::Colors::Warn, false)
                         : Ui::StatusRow(top, Localization::Get(Text::QuestNotYet), Ui::Colors::TextDim, false);
         if (!m_Quest->location.empty())
-            top = Ui::Paragraph(top - 2.0f, m_Quest->location, 0.40f, Ui::Colors::Text);
+            top = Ui::Paragraph(top - 2.0f, m_Quest->location, Ui::CardText, Ui::Colors::Text);
         // Who to talk to, by the name the game gives them (0.2.5, quests.txt version 3)
         if (!m_Quest->giver.empty())
-            top = Ui::Paragraph(top - 2.0f, Localization::Get(Text::QuestGivenBy) + m_Quest->giver, 0.40f,
+            top = Ui::Paragraph(top - 2.0f, Localization::Get(Text::QuestGivenBy) + m_Quest->giver, Ui::CardText,
                                 Ui::Colors::Text);
     }
     else if (found && Map::IsManuallyMarked(m_Type, m_CompletionHash))
@@ -205,7 +228,11 @@ void ObjectInfo::Render()
         const Data::ChestNote* note = Data::FindChestNote(m_Chest->hash);
         if (m_Chest->flags & Data::ChestEnemyCamp)
             toDo(Text::ChestEnemyCamp);
+#ifdef COMPANION_LOG_CARDS
+        else if (note != nullptr && (s_ForceNote || !(note->flag != 0 && SavefileIO::IsProgressFlagSet(note->flag))))
+#else
         else if (note != nullptr && !(note->flag != 0 && SavefileIO::IsProgressFlagSet(note->flag)))
+#endif
             toDo(static_cast<Text>(static_cast<int>(Text::ChestShrines) + static_cast<int>(note->how)));
     }
     else if (boss == Data::BossType::Stalnox && !found)
@@ -215,11 +242,16 @@ void ObjectInfo::Render()
     // quest log's text of a quest in progress, a little apart from it.
     if (m_Quest != nullptr && !m_Quest->reward.empty())
         top = Ui::Paragraph(top - (questStep >= 0 ? 8.0f : 2.0f), Localization::Get(Text::QuestReward) + m_Quest->reward,
-                            0.40f, Ui::Colors::Text);
+                            Ui::CardText, Ui::Colors::Text);
     if (m_Quest != nullptr && questStep < 0 && !m_Quest->description.empty())
-        top = Ui::Paragraph(top - 4.0f, m_Quest->description, 0.36f, Ui::Colors::TextDim);
+        top = Ui::Paragraph(top - 4.0f, m_Quest->description, Ui::CardSmall, Ui::Colors::TextDim);
+    m_LastBottom = top;
+    Ui::CardEnd(mark, top);
 
+#ifndef BOTW_COMPANION
+    // The BotW Companion shows no coordinates: the user follows the map (03/12)
     Ui::Coordinates(m_MapPosition);
+#endif
 
     Ui::FlushShapes();
     if (m_Icon && m_Icon->m_Texture)
@@ -230,8 +262,8 @@ void ObjectInfo::Render()
 
 bool ObjectInfo::IsPositionOn(const glm::vec2& position) const
 {
-    return position.x >= Ui::Left() && position.x <= Ui::Left() + Ui::PanelWidth && position.y >= Ui::Bottom() &&
-           position.y <= Ui::Top();
+    return position.x >= Ui::Left() && position.x <= Ui::Left() + Ui::PanelWidth &&
+           position.y >= Ui::CardBottom(m_LastBottom) && position.y <= Ui::Top();
 }
 
 glm::vec2 ObjectInfo::GetMapPosition() const

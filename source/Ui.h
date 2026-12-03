@@ -35,6 +35,21 @@ namespace Ui
 #endif
     constexpr float SmallText = COMPANION_SMALL_TEXT;
     constexpr float SubtitleText = SmallText > 0.32f ? SmallText : 0.32f;
+    // A card's lines and paragraphs, its smaller text (a quest's description) and a Korok's hint.
+    constexpr float CardText = 0.40f;
+    constexpr float CardSmall = 0.36f;
+    constexpr float KorokText = 0.42f;
+    // The map's cards. In the BotW Companion a card is a block as tall as what it shows, the name in the header under
+    // the type, with no coordinates (chosen by the user on 03/12, "prefiro bloco", over a column of the screen's
+    // height; the coordinates out the same day). BotW Unexplored keeps the column, the name under the header and the
+    // coordinates at its bottom.
+#ifdef BOTW_COMPANION
+    constexpr bool CardBlock = true;
+#else
+    constexpr bool CardBlock = false;
+#endif
+    // How small a Korok's photo can get so that a long hint fits
+    constexpr float KorokMinPhoto = CardBlock ? 90.0f : 120.0f;
     // Edges of the virtual screen, origin at the centre (the screen's edges divided by the zoom).
     float Left();
     float Right();
@@ -102,6 +117,20 @@ namespace Ui
     // The pieces of a card take the y of their top edge and return the top of what comes next.
     // Icon, title and (optional) subtitle with a line below.
     float CardHeader(TexturedQuad* icon, float iconHeight, const std::string& title, const std::string& subtitle);
+    // The header of the block: the icon; the type in the title font with the rank ("1 of 3") at its right, and the
+    // name under it, gold, wrapped. Without a name, as CardHeader.
+    float CardHeaderNamed(TexturedQuad* icon, float iconHeight, const std::string& type, const std::string& name,
+                          const std::string& rank);
+    // A picture in a box at the left of the panel: a chest's item, as in the game's pouch.
+    float CardPicture(TexturedQuad* picture, float top);
+    // A card's background. CardBegin draws the column, or marks where the block goes; CardEnd, given where the content
+    // ended, puts the block under what was drawn since the mark (its height is known only then).
+    size_t CardBegin();
+    void CardEnd(size_t mark, float contentBottom);
+    // The bottom of a card whose content ends at `contentBottom`: touches above it are on the card.
+    float CardBottom(float contentBottom);
+    // How far down a card's content can go: to the coordinates of the column, or to a little over the bottom bar.
+    float CardContentLimit();
     // "(dot) text" line; a hollow dot for something still to do.
     float StatusRow(float top, const std::string& text, const glm::vec3& dotColor, bool filled = true);
     // Text wrapped to the width of the panel.

@@ -146,6 +146,8 @@ namespace
         "The horse god is awake", // HorseGodAwake
         "The horse god sleeps", // HorseGodAsleep
         "Section", // HintSection
+        "Hero's Path on", // HeroPathOn
+        "Hero's Path off", // HeroPathOff
     };
 
     static_assert(sizeof(english) / sizeof(english[0]) == static_cast<size_t>(Localization::Text::Count), "English strings are incomplete");

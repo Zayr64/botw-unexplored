@@ -25,6 +25,11 @@ public:
     // Draws what was added and empties the batch.
     void Render(const glm::mat4& projection);
 
+    // Where the batch is now. MoveUnder puts the shapes added since `from` under those added between `mark` and
+    // `from`: for a background whose size is known only once what goes on it is laid out (the block of a card).
+    size_t Mark();
+    void MoveUnder(size_t mark, size_t from);
+
 private:
     void AddConvexPolygon(const std::vector<glm::vec2>& points, const glm::vec4& color);
     bool HasRoomFor(size_t vertices) const;

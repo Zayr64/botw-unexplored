@@ -30,4 +30,9 @@ public:
     int m_KorokIndex = -1;
 
     bool m_IsOpen = false;
+    float m_LastBottom = 0.0f; // where the hint ended when last drawn: the block's bottom for touches
+#ifdef COMPANION_LOG_CARDS
+    static int s_ForceFound; // -1: as the save says
+    float m_LastImageHeight = 0.0f;
+#endif
 };

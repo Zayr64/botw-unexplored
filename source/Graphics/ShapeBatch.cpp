@@ -1,5 +1,6 @@
 #include "ShapeBatch.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <glm/geometric.hpp>
@@ -59,6 +60,20 @@ ShapeBatch::~ShapeBatch()
 {
     m_Mesh.Destroy();
     m_Shader.Delete();
+}
+
+size_t ShapeBatch::Mark()
+{
+    return m_Mesh.GetIndices().size();
+}
+
+void ShapeBatch::MoveUnder(size_t mark, size_t from)
+{
+    std::vector<uint16_t>& indices = m_Mesh.GetIndices();
+    if (mark > from || from > indices.size())
+        return;
+    std::rotate(indices.begin() + static_cast<std::ptrdiff_t>(mark), indices.begin() + static_cast<std::ptrdiff_t>(from),
+                indices.end());
 }
 
 bool ShapeBatch::HasRoomFor(size_t vertices) const

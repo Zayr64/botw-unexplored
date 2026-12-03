@@ -150,6 +150,8 @@ namespace Localization
         HorseGodAwake,
         HorseGodAsleep,
         HintSection,
+        HeroPathOn,
+        HeroPathOff,
         Count
     };
 

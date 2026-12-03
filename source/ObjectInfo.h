@@ -26,6 +26,13 @@ public:
     Data::ObjectType m_Type = Data::ObjectType::Korok;
     uint32_t m_CompletionHash = 0;
     bool* m_Found = nullptr;
+#ifdef COMPANION_LOG_CARDS
+    // The measurement of every card (Map::MeasureCards): the state forced on it, and where its content ended
+    static int s_ForceStep;      // -99: as the save says; -1: not taken; k: in progress at step k
+    static bool s_ForceNoMarker; // a step in progress without the game's marker (the card says more)
+    static bool s_ForceNote;     // a chest's note, as if its flag were not set yet
+#endif
+    float m_LastBottom = 0.0f; // where the content ended when last drawn: the block's bottom for touches
 
 private:
     TexturedQuad* m_Icon = nullptr;
