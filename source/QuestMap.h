@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "DataFileEnd.h"
+
 // The quests on the map: where each side and shrine quest is taken (where its giver stands), and, for a quest in
 // progress (main ones too), where its current step leads, as the game's own marker does. Names, places, descriptions
 // and the quest log's text of each step come along. They come from sdmc:/switch/botw-unexplored/quests.txt, which
@@ -47,16 +49,28 @@ namespace QuestMap
         std::vector<Step> steps; // every step but the last (version 2 and 3 files); empty in version 1
     };
 
+    // What was found of a quests.txt, for the log
+    struct FileInfo
+    {
+        bool found = false;      // the file was there
+        int version = 0;         // the number of its first line; 0 when it is not a quests file
+        DataFileEnd::Result end; // its END line (0.2.12)
+    };
+
     // The text of a quests.txt: a first line "# BOTW_UNEXPLORED_QUESTS 1", "2" or "3", then one quest per line, tab
     // separated: kind (side, shrine or, from version 2, main), dlc (0/1), the three flag hashes, x, z, name, location,
     // description, and in version 3 the giver and the reward. From version 2 each quest is followed by its steps:
     // "step", the hash of its flag, 1 if it ends the quest, its markers ("x,z,<off flag hash>" separated by ";", or
-    // empty) and its text. False, with no entries, when it is not such a file; lines that do not read are skipped (and
-    // the steps after a skipped quest).
-    bool Parse(const std::string& text, std::vector<Entry>& entries);
+    // empty) and its text. A later version is read as version 3, the fields it adds left out. The last line may be
+    // "END <lines before it>" (DataFileEnd.h). False, with no entries, when it is not such a file or its END line does
+    // not match; lines that do not read are skipped (and the steps after a skipped quest).
+    bool Parse(const std::string& text, std::vector<Entry>& entries, FileInfo* info = nullptr);
 
-    // Reads the file into Entries(); false when it is missing or not a quests file.
+    // Reads the file into Entries(); false when it is missing, not a quests file or cut.
     bool Load(const std::string& path);
+    const FileInfo& LoadedFile();
+    // What Load found, as a line of the log: no file, another version, cut, or the version and the quests read
+    std::string LoadNote();
     const std::vector<Entry>& Entries();
     // Every flag the loaded quests use (start, end, dependency, steps, markers), sorted: the save and the running game
     // keep them for IsProgressFlagSet (SavefileIO), which only keeps the flags something asks for.

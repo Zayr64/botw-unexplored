@@ -46,7 +46,21 @@ int main()
     for (size_t cut = 0; cut <= text.size(); ++cut)
         ShrineTexts::Parse(text.substr(0, cut), entries);
 
+    // The END line (0.2.12): the lines before it, so that a file cut on its way to the card shows; without it, a file
+    // of before, still read
+    DataFileEnd::Result end;
+    Check(ShrineTexts::Parse(text + "END 9\n", entries, &end) && entries.size() == 2 &&
+              end.status == DataFileEnd::Status::Complete && end.lines == 9,
+          "a file with its END line reads");
+    Check(ShrineTexts::Parse(text, entries, &end) && entries.size() == 2 && end.status == DataFileEnd::Status::NoEnd,
+          "a file without it reads");
+    Check(!ShrineTexts::Parse(text + "END 8\n", entries, &end) && entries.empty() &&
+              end.status == DataFileEnd::Status::Cut,
+          "a file whose END line does not match is refused");
+    Check(!ShrineTexts::Parse(text + "END 9\n1\tAfter\tEnd\n", entries), "a line after END is refused");
+
     Check(!ShrineTexts::Load("/nonexistent/shrines.txt") && ShrineTexts::Find(12345) == nullptr, "no file, no texts");
+    Check(ShrineTexts::LoadNote() == "no shrines.txt, shrine cards without the trial", "the log says there is no file");
 
     if (failures == 0)
         std::cout << "test_shrine_texts: ok\n";

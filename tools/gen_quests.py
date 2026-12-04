@@ -35,7 +35,9 @@ Each quest line: kind (side, shrine or main), dlc (0/1), the CRC32 of the start,
 none), x, z, name, location, description, giver, reward; tab separated, after a first line
 "# BOTW_UNEXPLORED_QUESTS 3". After it, one line per step but the last: "step", the CRC32 of its flag, 1 if it ends
 the quest, where the game's markers point while the quest is at it ("x,z,<CRC32 of the flag that turns it off>"
-separated by ";", or empty) and its text. A note on how each position was found goes to stderr.
+separated by ";", or empty) and its text. The last line is "END <the number of lines before it>" (BotW Companion
+0.2.12; the app reads the files without it too, and refuses one whose count does not match). A note on how each
+position was found goes to stderr.
 """
 import math
 import pathlib
@@ -181,6 +183,7 @@ def main():
                                   clean(text)]))
             step_count += 1
             marked += bool(points)
+    out.append("END %d" % len(out))  # the lines before it: the app refuses a file cut on its way (0.2.12)
     sys.stdout.buffer.write(("\n".join(out) + "\n").encode("utf-8"))  # UTF-8 whatever the console uses
     print("positions:", how, file=sys.stderr)
     print("steps:", step_count, "with the game's marker:", marked, file=sys.stderr)

@@ -170,6 +170,29 @@ int main()
     // With a third fairy the crown waits no more (it is short of nothing: the opal is enough for it alone)
     PlanArmor(data, save, pouch.data(), pouchCount, 3, plan);
     assert(Piece(plan, "Armor_006_Head").state == ArmorState::UpgradeNow && plan.ready == 3);
+
+    // The END line of cook-data.txt (0.2.12): the lines before it. CookData and ReserveData refuse a file whose count
+    // does not match ("cut") and read one without it (made before).
+    const int lines = static_cast<int>(std::count(text.begin(), text.end(), '\n'));
+    const std::string ended = text + "END " + std::to_string(lines) + "\n";
+    assert(data.Load(ended.data(), ended.size(), error, sizeof(error)) && data.armorCount == 16);
+    const std::string lost = text + "END " + std::to_string(lines + 1) + "\n";
+    error[0] = '\0';
+    assert(!data.Load(lost.data(), lost.size(), error, sizeof(error)) && strncmp(error, "cut: ", 5) == 0);
+    static CookData cook;
+    const std::string cookText = "BOTW_COMPENDIUM_DATA 1\n"
+                                 "SYS 00000001 00000002 00000003 3f800000 3f800000 4 1 300 3f800000 3f800000 3f800000 "
+                                 "3f800000 3f800000 0 5 10 15 20\n"
+                                 "ACTOR 0000000a Item_Fruit_A 3 - 4 - -1 - - - - - 0\n"
+                                 "RECIPE 0000000b - - 1 1 0000000a 0\n";
+    assert(cook.Load(cookText.data(), cookText.size(), error, sizeof(error)) &&
+           cook.fileEnd.status == DataFileEnd::Status::NoEnd);
+    const std::string cookEnded = cookText + "END 4\r\n";
+    assert(cook.Load(cookEnded.data(), cookEnded.size(), error, sizeof(error)) &&
+           cook.fileEnd.status == DataFileEnd::Status::Complete && cook.actorCount == 1 && cook.recipeCount == 1);
+    const std::string cookCut = cookText.substr(0, cookText.find("ACTOR")) + "RECIPE 0000000b - - 1 1 0000000a 0\nEND 4\n";
+    assert(!cook.Load(cookCut.data(), cookCut.size(), error, sizeof(error)) &&
+           strcmp(error, "cut: END says 4 lines, 3 before it") == 0);
     printf("armor: ok\n");
     return 0;
 }

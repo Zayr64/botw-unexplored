@@ -192,6 +192,7 @@ def main():
     armor_source_lines(romfs, dlc, {str(a["name"]): a for a in info["Actors"]}, names,
                        lambda path: msbt_names(messages[path]) if path in messages else {}, lines)
 
+    lines.append("END %d" % len(lines))  # the lines before it: the app refuses a file cut on its way (0.2.12)
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{out_path}: {count} actors, {len(cook['Recipes'])} recipes, {len(cook['SingleRecipes'])} single recipes, "
           f"{sum(1 for l in lines if l.startswith('ARMOR '))} armors, {sum(1 for l in lines if l.startswith('CRAFT '))} "

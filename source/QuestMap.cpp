@@ -9,11 +9,25 @@
 
 namespace
 {
-    const char* HeaderV1 = "# BOTW_UNEXPLORED_QUESTS 1";
-    const char* HeaderV2 = "# BOTW_UNEXPLORED_QUESTS 2";
-    const char* HeaderV3 = "# BOTW_UNEXPLORED_QUESTS 3";
+    const std::string Header = "# BOTW_UNEXPLORED_QUESTS ";
     std::vector<QuestMap::Entry> s_Entries;
     std::vector<uint32_t> s_Flags;
+    QuestMap::FileInfo s_File;
+
+    // The version of a first line "# BOTW_UNEXPLORED_QUESTS <n>"; 0 when it is not one.
+    int VersionOf(const std::string& line)
+    {
+        if (line.compare(0, Header.size(), Header) != 0 || line.size() == Header.size() || line.size() > Header.size() + 6)
+            return 0;
+        int version = 0;
+        for (size_t i = Header.size(); i < line.size(); ++i)
+        {
+            if (line[i] < '0' || line[i] > '9')
+                return 0;
+            version = version * 10 + (line[i] - '0');
+        }
+        return version;
+    }
 
     std::vector<std::string> SplitTabs(const std::string& line)
     {
@@ -68,19 +82,29 @@ namespace
     }
 }
 
-bool QuestMap::Parse(const std::string& text, std::vector<Entry>& entries)
+bool QuestMap::Parse(const std::string& text, std::vector<Entry>& entries, FileInfo* info)
 {
     entries.clear();
+    FileInfo file;
+    file.found = true;
+    file.end = DataFileEnd::Check(text.data(), text.size());
     std::istringstream input(text);
     std::string line;
-    if (!std::getline(input, line))
+    if (std::getline(input, line))
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        file.version = VersionOf(line);
+    }
+    if (info)
+        *info = file;
+    if (file.version == 0 || file.end.status == DataFileEnd::Status::Cut)
         return false;
-    if (!line.empty() && line.back() == '\r')
-        line.pop_back();
-    const bool v3 = line == HeaderV3;
-    const bool v2 = line == HeaderV2 || v3; // version 3 is version 2 with two more fields on each quest
-    if (line != HeaderV1 && !v2)
-        return false;
+    // Version 2 added the steps and the main quests, version 3 the giver and the reward; a later one is read as
+    // version 3, its fields past those of version 3 left out (until 0.2.12 a later version, or a field more, was not
+    // read at all).
+    const bool v3 = file.version >= 3;
+    const bool v2 = file.version >= 2;
     const size_t fields = v3 ? 12 : 10;
     bool lastKept = false; // whether the steps that follow belong to a quest that was read
     while (std::getline(input, line))
@@ -91,8 +115,8 @@ bool QuestMap::Parse(const std::string& text, std::vector<Entry>& entries)
         if (v2 && !f.empty() && f[0] == "step")
         {
             Step step;
-            if (lastKept && f.size() == 5 && ParseHash(f[1], step.flagHash) && (f[2] == "0" || f[2] == "1") &&
-                ParseMarkers(f[3], step.markers))
+            if (lastKept && (v3 ? f.size() >= 5 : f.size() == 5) && ParseHash(f[1], step.flagHash) &&
+                (f[2] == "0" || f[2] == "1") && ParseMarkers(f[3], step.markers))
             {
                 step.ends = f[2] == "1";
                 step.text = f[4];
@@ -101,8 +125,8 @@ bool QuestMap::Parse(const std::string& text, std::vector<Entry>& entries)
             continue;
         }
         lastKept = false;
-        if (f.size() != fields || (f[0] != "side" && f[0] != "shrine" && !(v2 && f[0] == "main")) ||
-            (f[1] != "0" && f[1] != "1"))
+        if ((v3 ? f.size() < fields : f.size() != fields) ||
+            (f[0] != "side" && f[0] != "shrine" && !(v2 && f[0] == "main")) || (f[1] != "0" && f[1] != "1"))
             continue;
         Entry entry;
         entry.shrine = f[0] == "shrine";
@@ -130,12 +154,13 @@ bool QuestMap::Load(const std::string& path)
 {
     s_Entries.clear();
     s_Flags.clear();
+    s_File = FileInfo();
     std::ifstream file(path, std::ios::binary);
     if (!file)
         return false;
     std::ostringstream text;
     text << file.rdbuf();
-    if (!Parse(text.str(), s_Entries))
+    if (!Parse(text.str(), s_Entries, &s_File))
         return false;
     for (const Entry& entry : s_Entries)
     {
@@ -157,6 +182,25 @@ bool QuestMap::Load(const std::string& path)
 const std::vector<uint32_t>& QuestMap::Flags()
 {
     return s_Flags;
+}
+
+const QuestMap::FileInfo& QuestMap::LoadedFile()
+{
+    return s_File;
+}
+
+std::string QuestMap::LoadNote()
+{
+    char end[96];
+    DataFileEnd::Describe(s_File.end, end, sizeof(end));
+    if (!s_File.found)
+        return "no quests.txt, no quests on the map";
+    if (s_File.version == 0)
+        return "quests.txt of another version, no quests on the map";
+    if (s_File.end.status == DataFileEnd::Status::Cut)
+        return "quests.txt " + std::string(end) + ", no quests on the map";
+    return "quests.txt version " + std::to_string(s_File.version) + ", " + std::to_string(s_Entries.size()) +
+           " quests, " + end;
 }
 
 const std::vector<QuestMap::Entry>& QuestMap::Entries()
