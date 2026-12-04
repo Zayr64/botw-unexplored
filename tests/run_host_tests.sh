@@ -1,5 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Checks that need files from the game or a real save (never in the repository): listed at the end when not given.
+optional=(
+    "DDS_FILE: a DDS of the map read too (test_dds)"
+    "HERO_PATH_DIR: the tracker folder of a real save (test_hero_path)"
+    "QUESTS_FILE: the quests.txt from the game's files (test_quest_map)"
+    "QUESTS_SAVE: the quests of a real save, with QUESTS_FILE (test_quest_map)"
+    "COOK_DATA: the cook-data.txt from the game's files (test_cook)"
+    "COOK_CASES: dishes read from the game's screen, with COOK_DATA (test_cook)"
+    "LIVE_SAVE: a real game_data.sav (test_live_save)"
+)
+list_skipped() {
+    local status=$? entry name missing=()
+    ((status == 0)) || return 0
+    for entry in "${optional[@]}"; do
+        name="${entry%%:*}"
+        [[ -n "${!name:-}" ]] || missing+=("$entry")
+    done
+    echo "Host tests passed."
+    if ((${#missing[@]})); then
+        echo "Skipped, not set:"
+        printf '  %s\n' "${missing[@]}"
+    fi
+}
+trap list_skipped EXIT
 compiler="${CXX:-g++}"
 sanitizers=()
 if [[ "${SANITIZE:-0}" == "1" ]]; then
@@ -77,6 +101,9 @@ python3 tests/test_data_mapping.py
 # The armor view of the Reserve (Armor.h), with made-up data.
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Icompendium/source compendium/tests/test_armor.cpp compendium/source/Armor.cpp compendium/source/Reserve.cpp compendium/source/CookData.cpp compendium/source/SaveFile.cpp -o /tmp/test_armor
 /tmp/test_armor
+# The Dishes search and the Sell plan on a small made-up cook-data.txt (no game files), against values worked out by hand.
+"$compiler" -std=c++14 -Wall -Wextra -pedantic -ffp-contract=off "${sanitizers[@]}" -Icompendium/source compendium/tests/test_search_sale.cpp compendium/source/Cook.cpp compendium/source/CookData.cpp compendium/source/Search.cpp compendium/source/Sale.cpp -o /tmp/test_search_sale
+/tmp/test_search_sale compendium/tests/made-up-cook-data.txt
 # Cooking app: needs cook-data.txt, made from the game's files (compendium/tools/gen_cook_data.py), so it is skipped
 # without COOK_DATA. COOK_CASES: dishes read from the game's screen (compendium/tests/savage13_cases.py).
 "$compiler" -std=c++14 -Wall -Wextra -pedantic -ffp-contract=off "${sanitizers[@]}" -Icompendium/source compendium/tests/test_cook.cpp compendium/source/Cook.cpp compendium/source/CookData.cpp compendium/source/SaveFile.cpp compendium/source/Search.cpp compendium/source/Sale.cpp compendium/source/Level.cpp -o /tmp/test_cook
