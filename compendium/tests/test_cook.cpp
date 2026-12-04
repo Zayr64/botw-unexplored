@@ -250,14 +250,33 @@ namespace
                   sale->partsLeftList[0].count == 5 && sale->partsLeftList[0].price == sale->partsLeftRaw,
               "the five talons left, by kind");
 
-        // Food is counted apart from the pots and the parts
-        StockItem withFood[3] = {free[0], free[1], StockItem()};
+        // Food is cooked five of a kind when the dish sells for more (0.2.9); a fairy is never sold
+        StockItem withFood[4] = {free[0], free[1], StockItem(), StockItem()};
         withFood[2].hash = apple->hash;
         withFood[2].count = 7;
-        PlanSale(data, withFood, 3, 60, *sale);
-        Check(sale->foodItems == 7 && sale->foodTotal == 7 * apple->sellingPrice && sale->potCount == 1 &&
-                  sale->rawCount == 0,
-              "seven apples counted apart: " + std::to_string(sale->foodTotal));
+        withFood[3].hash = Crc32("Animal_Insect_F");
+        withFood[3].count = 2;
+        PlanSale(data, withFood, 4, 60, *sale);
+        const uint32_t fiveApples[5] = {apple->hash, apple->hash, apple->hash, apple->hash, apple->hash};
+        const int32_t applePots = Cook(data, fiveApples, 5).price + Cook(data, fiveApples, 2).price;
+        Check(sale->potCount == 3 && sale->cookedTotal == expected.price + applePots && sale->rawCount == 0 &&
+                  applePots > 7 * apple->sellingPrice,
+              "seven apples in two pots, the fairies not sold: " + std::to_string(applePots));
+        // What the player's dishes take is kept out of the sale
+        StockItem keepApples;
+        keepApples.hash = apple->hash;
+        keepApples.count = 2;
+        PlanSale(data, withFood, 4, 60, *sale, false, &keepApples, 1);
+        Check(sale->potCount == 2 && sale->dishKeptCount == 1 && sale->dishKept[0].item == apple->hash &&
+                  sale->dishKept[0].count == 2,
+              "two apples kept for a dish, five cooked");
+        // The five talons left, cooked with critters bought: one for four, one for the last
+        PlanSale(data, free, 2, 60, *sale);
+        const CritterBuy buy = BuyCritters(data, *sale, *critter);
+        const uint32_t four[5] = {critter->hash, talon->hash, talon->hash, talon->hash, talon->hash};
+        Check(buy.critters == 2 && buy.cost == 2 * critter->buyingPrice &&
+                  buy.cooked == Cook(data, four, 5).price + Cook(data, four, 2).price,
+              "five talons left, two critters to buy: " + std::to_string(buy.cooked));
 
         // A critter that makes yellow hearts stays out of the pots when the plan is asked to keep it.
         const Actor* lizard = data.FindActorByDisplayName("Hearty Lizard");

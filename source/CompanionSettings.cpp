@@ -9,7 +9,7 @@ namespace
 {
     const std::string SectionKey = "section=";
     // By name: the order of the sections may change.
-    const char* const SectionNames[CompanionSettings::Sections] = {"map", "dishes", "reserve", "armor", "sell", "exp"};
+    const char* const SectionNames[CompanionSettings::Sections] = {"map", "dishes", "armor", "reserve", "sell", "exp"};
 }
 
 int CompanionSettings::ReadSection(std::istream& input)

@@ -32,17 +32,19 @@ namespace
     // the Moldugas, only four (zayr41, chosen by the user over the camps with the loot). zayr40: the three chest
     // groups are one category, which leaves room for the enemy camps and the Lynels (the user's idea, over shorter
     // cells, no map completion and one category of mini-bosses).
-    // Companion 0.2.5: the quests in two cells, those in progress and those to take (the user's idea, 02/12), at the
-    // end of the first column; the Hero's Path, a line and not things to find, out of the columns to the header, beside
-    // the map completion (chosen by the user, 02/12).
+    // Companion 0.2.5: the quests in two cells, those in progress and those to take (the user's idea, 02/12); the
+    // Hero's Path, a line and not things to find, out of the columns to the header, beside the map completion (chosen by
+    // the user, 02/12).
+    // Companion 0.2.9, the order the user asked for on 04/12: Koroks, locations, shrines, towers, the quests and the
+    // Great Fairies; the walls above the chests, and the Lynels just above the Moldugas, after the Hinoxes and Taluses.
     constexpr int Columns = 2;
     constexpr int RowsPerColumn = 7;
     constexpr int GridCells = Columns * RowsPerColumn;
     const IconButton::ButtonTypes GridOrder[] = {
-        IconButton::Koroks, IconButton::Shrines, IconButton::Locations, IconButton::Towers, IconButton::GreatFairies,
-        IconButton::ActiveQuests, IconButton::Quests,
-        IconButton::RareChests, IconButton::Walls,
-        IconButton::EnemyCamps, IconButton::Lynels, IconButton::Hinoxes, IconButton::Taluses, IconButton::Moldugas
+        IconButton::Koroks, IconButton::Locations, IconButton::Shrines, IconButton::Towers,
+        IconButton::ActiveQuests, IconButton::Quests, IconButton::GreatFairies,
+        IconButton::Walls, IconButton::RareChests,
+        IconButton::EnemyCamps, IconButton::Hinoxes, IconButton::Taluses, IconButton::Lynels, IconButton::Moldugas
     };
     constexpr IconButton::ButtonTypes HeaderKey = IconButton::HeroPath;
     static_assert(sizeof(GridOrder) / sizeof(GridOrder[0]) == GridCells, "Two full columns");

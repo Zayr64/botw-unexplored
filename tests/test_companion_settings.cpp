@@ -24,12 +24,13 @@ int main()
         assert(Read(output.str()) == section);
     }
     std::ostringstream output;
-    assert(CompanionSettings::WriteSection(output, 2) && output.str() == "section=reserve\n");
+    assert(CompanionSettings::WriteSection(output, 3) && output.str() == "section=reserve\n");
 
     // Without a section, or with one it does not know: the map.
     assert(Read("") == 0);
     assert(Read("section=") == 0);
-    assert(Read("section=armor\n") == 3); // 0.2.3
+    assert(Read("section=armor\n") == 2); // 0.2.3, before the Reserve since 0.2.9
+    assert(Read("section=reserve\n") == 3); // a file saved by 0.2.8 opens on the same tab
     assert(Read("section=amor\n") == 0);
     assert(Read("section=reserve and more\n") == 0);
     assert(Read("section=2\n") == 0);
