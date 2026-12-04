@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cstring>
 #include <sstream>
 #include <sys/stat.h>
@@ -577,6 +578,18 @@ int SavefileIO::GetMostRecentSavefile(const std::string& dir, bool masterMode)
     return mostRecent;
 }
 
+namespace
+{
+    // A folder of the copies, made when missing: false (and the log says it) when it could not be.
+    bool MakeFolder(const std::string& path)
+    {
+        if (SavefileIO::DirectoryExists(path) || mkdir(path.c_str(), 0777) == 0)
+            return true;
+        Log("Copy failed: could not make the folder " + path);
+        return false;
+    }
+}
+
 void SavefileIO::CopySavefiles()
 {
     Log("Copying savefiles...");
@@ -584,92 +597,102 @@ void SavefileIO::CopySavefiles()
 
     if (MostRecentNormalModeFile != -1)
         savefileFolders.push_back(std::to_string(MostRecentNormalModeFile));
-    if (MostRecentMasterModeFile != -1) 
+    if (MostRecentMasterModeFile != -1)
         savefileFolders.push_back(std::to_string(MostRecentMasterModeFile));
 
-    std::string profileIdStr = std::to_string(AccountUid1) + " - " + std::to_string(AccountUid2);
-    std::string savesFolder = "sdmc:/switch/botw-unexplored/saves/" + profileIdStr;
+    const std::string savesFolder = ProfileFolder(AccountUid1, AccountUid2);
+    if (!MakeFolder("sdmc:/switch/botw-unexplored") || !MakeFolder("sdmc:/switch/botw-unexplored/saves") ||
+        !MakeFolder(savesFolder))
+        return;
 
-    if (!DirectoryExists("sdmc:/switch/botw-unexplored"))
-        mkdir("sdmc:/switch/botw-unexplored", 0777);
-    if (!DirectoryExists("sdmc:/switch/botw-unexplored/saves"))
-        mkdir("sdmc:/switch/botw-unexplored/saves", 0777);
-    if (!DirectoryExists(savesFolder))
-        mkdir(savesFolder.c_str(), 0777);
-
-    for (unsigned int i = 0; i < savefileFolders.size(); i++)
+    for (const std::string& slot : savefileFolders)
     {
-        // Create the destination folder if it doesn't exist
-        if (!DirectoryExists(savesFolder + "/" + savefileFolders[i]))
-            mkdir(std::string(savesFolder + "/" + savefileFolders[i]).c_str(), 0777);
-
-        // Copy the savefiles
-        std::string target = savesFolder + "/" + savefileFolders[i] + "/game_data.sav";
-
-#ifdef BOTW_COMPANION
-        // The log says it only when it was done (0.2.8: "Copied" came out either way)
-        const bool copied = CopyFile("save:/" + savefileFolders[i] + "/game_data.sav", target) == 0;
-        // The save time, so that the backup can tell how old it is.
-        const bool captionCopied = CopyFile("save:/" + savefileFolders[i] + "/caption.sav",
-                                            savesFolder + "/" + savefileFolders[i] + "/caption.sav") == 0;
-        Log((copied ? "Copied savefile " : "FAILED to copy savefile ") + savefileFolders[i] + " to " + target +
-            (captionCopied ? "" : " (caption.sav not copied)"));
-#else
-        CopyFile("save:/" + savefileFolders[i] + "/game_data.sav", target);
-        // The save time, so that the backup can tell how old it is.
-        CopyFile("save:/" + savefileFolders[i] + "/caption.sav", savesFolder + "/" + savefileFolders[i] + "/caption.sav");
-
-        Log("Copied savefile " + savefileFolders[i] + " to " + target);
-#endif
+        const std::string folder = savesFolder + "/" + slot;
+        // game_data.sav first, its date (caption.sav) only once it is copied: a copy that did not finish never looks
+        // newer than it is.
+        std::string why;
+        if (!MakeFolder(folder))
+            continue;
+        if (CopyFile("save:/" + slot + "/game_data.sav", folder + "/game_data.sav", why) &&
+            CopyFile("save:/" + slot + "/caption.sav", folder + "/caption.sav", why))
+            Log("Copied savefile " + slot + " to " + folder);
+        else
+            Log("Copy failed: " + why);
     }
 
     // The Hero's Path, kept with the copies for when the game is open.
     const std::string trackerFolder = savesFolder + "/tracker";
-    if (!DirectoryExists(trackerFolder))
-        mkdir(trackerFolder.c_str(), 0777);
+    if (!MakeFolder(trackerFolder))
+        return;
     for (int i = 0; i < HeroPath::MaxFiles; ++i)
     {
         char name[32];
         std::snprintf(name, sizeof(name), "/trackblock%02d.sav", i);
         // Most of the 30 names are not there: asked quietly, not through FileExists, which logs each miss.
         const std::string source = std::string("save:/tracker") + name;
-        if (access(source.c_str(), R_OK) == 0)
-            CopyFile(source, trackerFolder + name);
+        std::string why;
+        if (access(source.c_str(), R_OK) == 0 && !CopyFile(source, trackerFolder + name, why))
+            Log("Copy failed: " + why);
     }
-
 }
 
-s32 SavefileIO::CopyFile(const std::string &srcPath, const std::string &dstPath)
+bool SavefileIO::CopyFile(const std::string& srcPath, const std::string& dstPath, std::string& why)
 {
-    FILE *src = fopen(srcPath.c_str(), "rb");
+    // Written to "<name>.tmp" and given the name only once whole: a copy that stops halfway (the card full, the console
+    // turned off) never takes the place of the last one. Horizon's file system does not rename over a file, so the old
+    // copy is removed just before.
+    const std::string tmpPath = dstPath + ".tmp";
+    FILE* src = fopen(srcPath.c_str(), "rb");
     if (src == nullptr)
-        return -1;
-    FILE *dst = fopen(dstPath.c_str(), "wb+");
+    {
+        why = "could not open " + srcPath;
+        return false;
+    }
+    FILE* dst = fopen(tmpPath.c_str(), "wb");
     if (dst == nullptr)
     {
         fclose(src);
-        return -1;
+        why = "could not write " + tmpPath;
+        return false;
     }
-
-    fseek(src, 0, SEEK_END);
+    long expected = -1;
+    if (fseek(src, 0, SEEK_END) == 0)
+        expected = ftell(src);
     rewind(src);
-
-    size_t size;
     std::vector<char> buffer(0x50000);
-    while ((size = fread(buffer.data(), 1, buffer.size(), src)) > 0)
+    long copied = 0;
+    bool written = true;
+    size_t size;
+    while (written && (size = fread(buffer.data(), 1, buffer.size(), src)) > 0)
     {
-        if (fwrite(buffer.data(), 1, size, dst) != size)
-        {
-            fclose(src);
-            fclose(dst);
-            return -1;
-        }
+        written = fwrite(buffer.data(), 1, size, dst) == size;
+        copied += static_cast<long>(size);
     }
-
+    const bool readFailed = ferror(src) != 0;
     fclose(src);
-    fclose(dst);
-
-    return 0;
+    written = fflush(dst) == 0 && written;
+    written = fclose(dst) == 0 && written;
+    struct stat info;
+    const long onCard = stat(tmpPath.c_str(), &info) == 0 ? static_cast<long>(info.st_size) : -1;
+    if (readFailed)
+        why = "could not read " + srcPath;
+    else if (!written)
+        why = "could not write " + tmpPath + " (card full?)";
+    else if (copied != expected || onCard != expected)
+        why = tmpPath + " has " + std::to_string(onCard) + " bytes of " + std::to_string(expected);
+    else if (remove(dstPath.c_str()) != 0 && errno != ENOENT)
+        why = "could not replace " + dstPath;
+    if (!why.empty())
+    {
+        remove(tmpPath.c_str());
+        return false;
+    }
+    if (rename(tmpPath.c_str(), dstPath.c_str()) != 0)
+    {
+        why = "could not rename " + tmpPath + " (the whole copy stays there)";
+        return false;
+    }
+    return true;
 }
 
 bool SavefileIO::DirectoryExists(const std::string &filepath)

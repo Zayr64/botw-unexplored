@@ -124,7 +124,8 @@ namespace SavefileIO
     int GetMostRecentSavefile(const std::string& dir, bool masterMode = false); // Needs slash at end of dir
 
     void CopySavefiles();
-    s32 CopyFile(const std::string &srcPath, const std::string &dstPath);
+    // False, and `why`, when the copy could not be made whole; the last one then stays.
+    bool CopyFile(const std::string& srcPath, const std::string& dstPath, std::string& why);
 
     bool ParseFile(const char* filepath);
 
