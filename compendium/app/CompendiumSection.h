@@ -8,6 +8,8 @@
 #include <glm/vec3.hpp>
 #include <switch.h>
 
+class Font;
+
 // BotW Companion (the single app, 26/11; the study is docs/estudo-app-unico.md in the project): the Compendium's four
 // tabs are sections of the map's app, which owns the window, the buttons and the map. Here the header of every section
 // (the map first, then Dishes, Reserve, Sell, EXP), the four tabs and their footer. L and R change the section.
@@ -16,9 +18,10 @@ namespace CompendiumSection
 {
     constexpr int Sections = 6; // 0 the map, then Dishes, Reserve, Armor (0.2.3), Sell and EXP
 
-    // After EGL: the font, the shapes and the icons of the tabs. Nothing is read yet: the save and the cooking wait for
-    // the first visit to a tab, so the map opens as fast as before.
-    void Init();
+    // After EGL and the map: the shapes and the icons of the tabs. The tabs draw with the map's font (`font`, loaded once
+    // for both since 0.2.12), on their own canvas. Nothing is read yet: the save and the cooking wait for the first visit
+    // to a tab, so the map opens as fast as before.
+    void Init(Font& font);
     void Destroy();
 
     // The section on the screen, and L or R pressed this frame. Returns the section to show from now on.

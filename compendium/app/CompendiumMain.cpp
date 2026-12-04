@@ -2434,18 +2434,24 @@ namespace
     };
 
     std::unique_ptr<Runtime> s_run;
-    std::unique_ptr<Font> s_font;
+    std::unique_ptr<Font> s_font; // the BotW Compendium's own; the BotW Companion's tabs draw with the map's
     std::unique_ptr<ShapeBatch> s_shapes;
 
-    void StartDrawing()
+    // `shared`: a font already loaded (the map's), or null to load one.
+    void StartDrawing(Font* shared)
     {
         g_projection = glm::ortho(0.0f, ScreenW, 0.0f, ScreenH, -1.0f, 1.0f);
-        s_font.reset(new Font());
-        if (s_font->LoadSystem() != 1) // the console's own font: nothing in romfs
-            Log("Font failed to load");
-        s_font->m_ProjectionMatrix = &g_projection;
-        s_font->m_ViewMatrix = &g_identity;
-        g_font = s_font.get();
+        if (shared)
+            g_font = shared;
+        else
+        {
+            s_font.reset(new Font());
+            if (s_font->LoadSystem() != 1) // the console's own font: nothing in romfs
+                Log("Font failed to load");
+            s_font->m_ProjectionMatrix = &g_projection;
+            s_font->m_ViewMatrix = &g_identity;
+            g_font = s_font.get();
+        }
         s_shapes.reset(new ShapeBatch());
         g_shapes = s_shapes.get();
         Icons::Init();
@@ -2709,11 +2715,11 @@ namespace
 }
 
 #ifdef BOTW_COMPANION
-void CompendiumSection::Init()
+void CompendiumSection::Init(Font& font)
 {
     g_section = 0;
-    StartDrawing();
-    Measure::Step("Compendium: font and icons ready");
+    StartDrawing(&font); // until 0.2.11 the tabs loaded the same font again (+75 ms on the console)
+    Measure::Step("Compendium: icons ready");
 }
 
 void CompendiumSection::Destroy()
@@ -2756,7 +2762,14 @@ void CompendiumSection::Frame(int section, u64 down, u64 held, const std::string
         r.app.tab = SectionTab(section);
         TabInput(r, down, held, false);
     }
+    // The map's font on the tabs' canvas for this frame (their zoom is not the map panels'), then back as it was
+    glm::mat4* const projection = g_font->m_ProjectionMatrix;
+    glm::mat4* const view = g_font->m_ViewMatrix;
+    g_font->m_ProjectionMatrix = &g_projection;
+    g_font->m_ViewMatrix = &g_identity;
     TabFrame(r, content);
+    g_font->m_ProjectionMatrix = projection;
+    g_font->m_ViewMatrix = view;
 }
 
 void CompendiumSection::Toast(const std::string& text, bool warning)
@@ -2815,7 +2828,7 @@ int main()
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    StartDrawing();
+    StartDrawing(nullptr);
     Measure::Step("EGL, font and icons ready");
 
     Runtime& r = *s_run;
