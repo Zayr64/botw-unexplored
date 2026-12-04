@@ -169,11 +169,14 @@ namespace Compendium
             return goal == EffectNone ? out.result.effect != LifeMaxUp : out.result.effect == goal;
         }
 
-        // Every pot of the candidates, keeping the best and the cheapest as strong.
+        // Every pot of the candidates, cooked once, keeping the best and the cheapest as strong (the same first key).
+        // The cheapest is kept for the strongest first key seen so far and starts again with a stronger pot, so it
+        // ends on the best's key with the same pot a second pass would pick (until 0.2.11 every pot was cooked twice).
         void Enumerate(const CookData& data, const Candidates& c, Effect goal, SearchResult& out,
                        Ranking ranking = Ranking::PriceThenHearts)
         {
             Score bestScore;
+            Score cheapestScore;
             ForEachPot(c, [&](const int* pick, int depth) {
                 FoundDish d;
                 out.evaluated++;
@@ -185,28 +188,16 @@ namespace Compendium
                     out.best = d;
                     bestScore = s;
                 }
+                // As strong: the cheaper, then the better at the same price; the first of equals stays.
+                if (!out.found || s.keys[0] > cheapestScore.keys[0] ||
+                    (s.keys[0] == cheapestScore.keys[0] &&
+                     (d.cost < out.cheapest.cost ||
+                      (d.cost == out.cheapest.cost && Better(s, d.cost, cheapestScore, d.cost, ranking)))))
+                {
+                    out.cheapest = d;
+                    cheapestScore = s;
+                }
                 out.found = true;
-            });
-            if (!out.found)
-                return;
-
-            // The cheapest dish as strong as the best: same first key.
-            const int32_t target = bestScore.keys[0];
-            Score cheapestScore;
-            bool have = false;
-            ForEachPot(c, [&](const int* pick, int depth) {
-                FoundDish d;
-                if (!CookPot(data, c, pick, depth, goal, d))
-                    return;
-                const Score s = ScoreOf(d.result, goal);
-                if (s.keys[0] != target)
-                    return;
-                if (have && (d.cost > out.cheapest.cost ||
-                             (d.cost == out.cheapest.cost && !Better(s, d.cost, cheapestScore, d.cost, ranking))))
-                    return;
-                out.cheapest = d;
-                cheapestScore = s;
-                have = true;
             });
         }
 

@@ -7,6 +7,8 @@ on:
 jobs:
   host-tests:
     runs-on: ubuntu-latest
+    env:
+      DDS_FILE: romfs/map-lowres.dds # in the repository: test_dds reads a real DDS too
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y g++ libglm-dev

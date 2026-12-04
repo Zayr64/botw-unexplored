@@ -276,7 +276,7 @@ int main()
     Measure::Step("map, icons and font");
 #ifdef BOTW_COMPANION
     // The single app (26/11): the map is the first section, the Compendium's tabs the others. Their header is on top.
-    CompendiumSection::Init();
+    CompendiumSection::Init(Map::m_Font);
     // It opens on the section it was closed on (0.1.7). On a tab, the save is still read by the map first, once for both.
     int section = 0;
     {

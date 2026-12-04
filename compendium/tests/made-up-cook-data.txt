@@ -1,0 +1,114 @@
+BOTW_COMPENDIUM_DATA 1
+# Made up for the host tests (compendium/tests/test_search_sale.cpp, test_reserve.cpp): no name or number here comes
+# from the game. Hashes are the CRC32 of the names (Python: zlib.crc32); floats are the hex of their 32 bits.
+# Two names are the ones the code looks for: Animal_Insect_F (the fairy, never cooked or sold) and Item_Ore_H (the
+# salt the sale puts in a pot of four).
+#
+# SYS fail tonic extract lifeMul failLifeMul failLife stoneLife critTime x1..x5 (price per item count) crit1..crit5
+SYS 83526e84 6f5e5ef8 698a24b1 3f800000 3f000000 2 1 120 3f800000 3fc00000 40000000 40200000 40400000 10 20 30 40 50
+# EFFECT id boostTime max min multiplier ssa
+EFFECT 1 0 100 0 3f800000 8
+EFFECT 2 0 20 1 40800000 4
+EFFECT 10 40 3 1 3f800000 1
+EFFECT 12 40 3 1 3f800000 1
+EFFECT 14 0 15 1 3f800000 2
+EFFECTNAME 2 Golden
+EFFECTNAME 10 Strong
+EFFECTNAME 12 Quiet
+EFFECTNAME 14 Lively
+TAG eb6cd85e CookEnemy
+TAG 37921275 CookSpice
+TAG d91ead02 CookLowPrice
+TAG 79d08644 CookFailure
+TAG efb9041d CookEMedicine
+TAG b5dc29d8 CookInsect
+TAG bd7fd9d5 CookOre
+# ACTOR hash name sell buy hp effectLevel effect spiceTime spiceHp spiceMaxHeart spiceStamina spiceCrit tags...
+ACTOR 9538d9c2 Dish_Plate - - - - -1 - - - - - 0
+NAME 9538d9c2 Plate
+ACTOR 2af66977 Dish_Elixir - - - - -1 - - - - - 1 efb9041d
+NAME 2af66977 Elixir
+ACTOR 83526e84 Dish_Dubious - - - - -1 - - - - - 1 79d08644
+NAME 83526e84 Dubious Dish
+ACTOR 9f88292e Dish_Rock - - - - -1 - - - - - 1 79d08644
+NAME 9f88292e Rock Dish
+ACTOR 6f5e5ef8 Dish_Tonic - - - - -1 - - - - - 0
+NAME 6f5e5ef8 Tonic
+ACTOR 960ec056 Fruit_Red 3 10 4 - -1 - - - - - 0
+NAME 960ec056 Red Fruit
+ACTOR 33bf2ad4 Fruit_Strong 5 20 2 1 10 - - - - - 0
+NAME 33bf2ad4 Strong Fruit
+ACTOR 39b9a83b Root_Strong 12 40 6 2 10 - - - - - 0
+NAME 39b9a83b Strong Root
+ACTOR b8ca18be Fruit_Gold 9 30 - 1 2 - - - - - 0
+NAME b8ca18be Gold Fruit
+ACTOR 64558fdb Herb_Big 8 30 16 - -1 - - - - - 0
+NAME 64558fdb Big Herb
+ACTOR 26e1f677 Herb_Quiet 4 15 2 1 12 - - - - - 0
+NAME 26e1f677 Quiet Herb
+ACTOR 88bb8ebd Herb_Energy 6 20 - 2 14 - - - - - 0
+NAME 88bb8ebd Energy Herb
+ACTOR d194554e Nut_Spice 2 8 - - -1 60 - - - - 1 37921275
+NAME d194554e Spice Nut
+ACTOR b375c960 Item_Ore_H 2 6 - - -1 - - - - - 1 37921275
+NAME b375c960 Salt
+ACTOR 505dc4c5 Grain_Low 2 6 - - -1 - - - - - 1 d91ead02
+NAME 505dc4c5 Grain
+ACTOR e01f6303 Bug_Strong 6 20 - 1 10 - - - - - 1 b5dc29d8
+NAME e01f6303 Strong Bug
+ACTOR d9a7effe Bug_Gold 10 30 - 1 2 - - - - - 1 b5dc29d8
+NAME d9a7effe Gold Bug
+ACTOR 733588d6 Part_Horn 7 25 - - -1 30 - - - - 1 eb6cd85e
+NAME 733588d6 Horn
+ACTOR 06df3716 Part_Fang 15 60 - - -1 90 - - - - 1 eb6cd85e
+NAME 06df3716 Fang
+ACTOR 339e3e2e Stone_Blue 40 100 - - -1 - - - - - 1 bd7fd9d5
+NAME 339e3e2e Blue Stone
+ACTOR c2acb359 Animal_Insect_F 1 10 - - -1 - - - - - 0
+NAME c2acb359 Fairy
+# RECIPE result hpBonus timeBonus actorSlots [n names...] tagSlots [n tags...], tried in order:
+# a critter and a monster part; a monster part or a critter with anything else; ore; any food.
+RECIPE 2af66977 - - 0 2 1 b5dc29d8 1 eb6cd85e
+RECIPE 83526e84 - - 0 1 1 eb6cd85e
+RECIPE 83526e84 - - 0 1 1 b5dc29d8
+RECIPE 9f88292e - - 0 1 1 bd7fd9d5
+RECIPE 9538d9c2 - - 1 7 960ec056 33bf2ad4 39b9a83b b8ca18be 64558fdb 26e1f677 88bb8ebd 0
+# SINGLE result hpBonus timeBonus num [n names...] [n tags...]: one kind of food alone
+SINGLE 9538d9c2 - - 1 7 960ec056 33bf2ad4 39b9a83b b8ca18be 64558fdb 26e1f677 88bb8ebd 0
+# ARMOR hash name next star buy create series n [material count]...: the piece one star down comes first
+ARMOR 5279b551 Armor_Hood_1 cb70e4eb 1 0 0 Plain 0
+ARMOR cb70e4eb Armor_Hood_2 bc77d47d 2 0 0 Plain 2 5279b551 1 960ec056 3
+ARMOR bc77d47d Armor_Hood_3 - 3 0 0 Plain 3 cb70e4eb 1 733588d6 2 960ec056 2
+ARMOR fc830ab7 Armor_Hood_1_B cb70e4eb 1 0 0 Plain 0
+ARMOR b7c18208 Armor_Belt_1 2ec8d3b2 1 100 0 Plain 0
+ARMOR 2ec8d3b2 Armor_Belt_2 59cfe324 2 0 0 Plain 2 b7c18208 1 26e1f677 1
+ARMOR 59cfe324 Armor_Belt_3 - 3 0 0 Plain 2 2ec8d3b2 1 26e1f677 2
+ARMOR c44791d1 Armor_Coat_1 5d4ec06b 1 300 0 Plain 0
+ARMOR 5d4ec06b Armor_Coat_2 - 2 0 0 Plain 2 c44791d1 1 64558fdb 4
+ARMOR ac173599 Armor_Mask_1 - 1 0 50 Plain 1 339e3e2e 2
+ARMOR a1a2061c Armor_Boots_1 - 1 0 0 Plain 0
+ARMOR 08f016ac Armor_Cap_1 91f94716 1 0 0 Amiibo_Test 0
+ARMOR 91f94716 Armor_Cap_2 - 2 0 0 Amiibo_Test 2 08f016ac 1 960ec056 9
+# SHOP hash buy|craft
+SHOP b7c18208 buy
+SHOP c44791d1 buy
+SHOP ac173599 craft
+# CRAFT hash name price n [material count]...
+CRAFT 6b6a3a50 Weapon_Blade_1 100 2 339e3e2e 1 06df3716 2
+CRAFT 8f9c0f88 Weapon_Bow_1 80 1 733588d6 1
+CRAFT 65e00e38 Arrow_Pack 10 1 339e3e2e 1
+# QUEST flag flagName item count|- title
+QUEST 70df99d2 Quest_Fruit_Done 960ec056 5 Fruit for the cook
+QUEST 70df99d2 Quest_Fruit_Done 64558fdb - Fruit for the cook
+QUEST 2cb864b5 Quest_Gem_Done 339e3e2e 1 A stone for the smith
+# LABEL hash text
+LABEL 5279b551 Hood
+LABEL cb70e4eb Hood
+LABEL bc77d47d Hood
+LABEL b7c18208 Belt
+LABEL 2ec8d3b2 Belt
+LABEL 59cfe324 Belt
+LABEL c44791d1 Coat
+LABEL 5d4ec06b Coat
+LABEL ac173599 Mask
+LABEL 6b6a3a50 Blade

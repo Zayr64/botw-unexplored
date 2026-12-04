@@ -310,7 +310,15 @@ namespace
         bool loading = true;           // the save is still being read
         bool computing = false;        // X or Y was pressed: the dishes are cooked again after this frame
         std::string error;
-        int evaluated = 0;
+        int evaluated = 0; // combinations cooked by the last Compute (0: its stock was cooked before)
+        // The dishes of each stock already cooked (0.2.12): Y on the Sell leaves the stock as it is, and X and Y go
+        // back and forth between at most three, so the dishes are cooked once for each.
+        struct Cooked
+        {
+            std::vector<StockItem> stock;
+            std::vector<Goal> goals;
+        };
+        std::vector<Cooked> cooked;
         int dishPage = 0; // the Dishes tab with room for one dish: 0 the first (best), 1 the other (A)
         int gridColumns = 0; // EXP: the enemies are tiles, Up/Down a row of this many, Left/Right one
         // The Reserve's armor view (Y, 0.2.2): every piece and where to get it, from cook-data's ARMORSRC lines
@@ -497,28 +505,41 @@ namespace
                 app.prizedFree += s.count;
         }
         app.evaluated = 0;
-        for (Goal& g : app.goals)
+        // A stock cooked before (Y on the Sell, X or Y back where they were): its dishes, nothing cooked again
+        const auto known = std::find_if(app.cooked.begin(), app.cooked.end(), [&](const App::Cooked& c) {
+            return c.stock.size() == stock.size() &&
+                   std::equal(stock.begin(), stock.end(), c.stock.begin(), [](const StockItem& a, const StockItem& b) {
+                       return a.hash == b.hash && a.count == b.count;
+                   });
+        });
+        if (known != app.cooked.end())
+            app.goals = known->goals;
+        else
         {
-            g.result = SearchResult();
-            g.target = TargetResult();
-            g.hearty = TargetResult();
-            switch (g.kind)
+            for (Goal& g : app.goals)
             {
-            case GoalKind::Effect:
-                // Among dishes as strong and as long, the cheaper wins: no costly food just for hearts.
-                g.result = FindBestForEffect(*app.cook, stock.data(), n, g.effect, Ranking::PriceThenHearts);
-                app.evaluated += g.result.evaluated;
-                break;
-            case GoalKind::Hearts:
-                g.target = FindCheapestReaching(*app.cook, stock.data(), n, EffectNone, HeartsTarget(app));
-                g.hearty = FindCheapestReaching(*app.cook, stock.data(), n, LifeMaxUp, 4);
-                app.evaluated += g.target.evaluated + g.hearty.evaluated;
-                break;
-            case GoalKind::Stamina:
-                g.target = FindCheapestReaching(*app.cook, stock.data(), n, GutsRecover, StaminaTarget(app));
-                app.evaluated += g.target.evaluated;
-                break;
+                g.result = SearchResult();
+                g.target = TargetResult();
+                g.hearty = TargetResult();
+                switch (g.kind)
+                {
+                case GoalKind::Effect:
+                    // Among dishes as strong and as long, the cheaper wins: no costly food just for hearts.
+                    g.result = FindBestForEffect(*app.cook, stock.data(), n, g.effect, Ranking::PriceThenHearts);
+                    app.evaluated += g.result.evaluated;
+                    break;
+                case GoalKind::Hearts:
+                    g.target = FindCheapestReaching(*app.cook, stock.data(), n, EffectNone, HeartsTarget(app));
+                    g.hearty = FindCheapestReaching(*app.cook, stock.data(), n, LifeMaxUp, 4);
+                    app.evaluated += g.target.evaluated + g.hearty.evaluated;
+                    break;
+                case GoalKind::Stamina:
+                    g.target = FindCheapestReaching(*app.cook, stock.data(), n, GutsRecover, StaminaTarget(app));
+                    app.evaluated += g.target.evaluated;
+                    break;
+                }
             }
+            app.cooked.push_back({stock, app.goals});
         }
         // What the dishes take, kept out of the sale
         std::vector<StockItem> keep;
@@ -2416,18 +2437,24 @@ namespace
     };
 
     std::unique_ptr<Runtime> s_run;
-    std::unique_ptr<Font> s_font;
+    std::unique_ptr<Font> s_font; // the BotW Compendium's own; the BotW Companion's tabs draw with the map's
     std::unique_ptr<ShapeBatch> s_shapes;
 
-    void StartDrawing()
+    // `shared`: a font already loaded (the map's), or null to load one.
+    void StartDrawing(Font* shared)
     {
         g_projection = glm::ortho(0.0f, ScreenW, 0.0f, ScreenH, -1.0f, 1.0f);
-        s_font.reset(new Font());
-        if (s_font->LoadSystem() != 1) // the console's own font: nothing in romfs
-            Log("Font failed to load");
-        s_font->m_ProjectionMatrix = &g_projection;
-        s_font->m_ViewMatrix = &g_identity;
-        g_font = s_font.get();
+        if (shared)
+            g_font = shared;
+        else
+        {
+            s_font.reset(new Font());
+            if (s_font->LoadSystem() != 1) // the console's own font: nothing in romfs
+                Log("Font failed to load");
+            s_font->m_ProjectionMatrix = &g_projection;
+            s_font->m_ViewMatrix = &g_identity;
+            g_font = s_font.get();
+        }
         s_shapes.reset(new ShapeBatch());
         g_shapes = s_shapes.get();
         Icons::Init();
@@ -2681,7 +2708,8 @@ namespace
         {
             Compute(app);
             app.computing = false;
-            Measure::Step("cooking again");
+            Measure::Step(app.evaluated > 0 ? "cooking again (" + std::to_string(app.evaluated) + " combinations)"
+                                            : std::string("cooking again: a stock cooked before, only the sale"));
         }
         if (content)
             r.frame++;
@@ -2690,11 +2718,11 @@ namespace
 }
 
 #ifdef BOTW_COMPANION
-void CompendiumSection::Init()
+void CompendiumSection::Init(Font& font)
 {
     g_section = 0;
-    StartDrawing();
-    Measure::Step("Compendium: font and icons ready");
+    StartDrawing(&font); // until 0.2.11 the tabs loaded the same font again (+75 ms on the console)
+    Measure::Step("Compendium: icons ready");
 }
 
 void CompendiumSection::Destroy()
@@ -2737,7 +2765,14 @@ void CompendiumSection::Frame(int section, u64 down, u64 held, const std::string
         r.app.tab = SectionTab(section);
         TabInput(r, down, held, false);
     }
+    // The map's font on the tabs' canvas for this frame (their zoom is not the map panels'), then back as it was
+    glm::mat4* const projection = g_font->m_ProjectionMatrix;
+    glm::mat4* const view = g_font->m_ViewMatrix;
+    g_font->m_ProjectionMatrix = &g_projection;
+    g_font->m_ViewMatrix = &g_identity;
     TabFrame(r, content);
+    g_font->m_ProjectionMatrix = projection;
+    g_font->m_ViewMatrix = view;
 }
 
 void CompendiumSection::Toast(const std::string& text, bool warning)
@@ -2796,7 +2831,7 @@ int main()
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    StartDrawing();
+    StartDrawing(nullptr);
     Measure::Step("EGL, font and icons ready");
 
     Runtime& r = *s_run;
