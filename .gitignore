@@ -15,3 +15,23 @@ companion/*.nro
 companion/*.nacp
 companion/*.elf
 companion/*.map
+
+# Made from the game's files by the generators, and the curations they read: the game's text and data, never in this
+# public repository (they go to the SD card; see the README)
+quests.txt
+shrines.txt
+cook-data.txt
+*.bin
+map-hd/
+icons/
+rewards.tsv
+quests-consume.tsv
+savage13-cases.tsv
+*.sav
+# Keys and console data
+prod.keys
+title.keys
+PRODINFO*
+BISKEY*
+*.pem
+*_state.json
