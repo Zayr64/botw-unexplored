@@ -24,7 +24,6 @@
 #include "Log.h"
 #include "Measure.h"
 #ifdef BOTW_COMPANION
-#include "CompanionSettings.h"
 #include "CompendiumSection.h"
 #include "ImageViewer.h"
 #endif
@@ -120,9 +119,6 @@ static void MigrateLegacyKorokProgress()
 }
 
 #ifdef BOTW_COMPANION
-static_assert(CompanionSettings::Sections == CompendiumSection::Sections, "the same sections");
-static const char* const CompanionSettingsPath = "sdmc:/switch/botw-companion/settings.txt";
-
 // The photo full screen and the dialogs about the save are over everything, without sections.
 static bool OverTheSections()
 {
@@ -277,15 +273,9 @@ int main()
 #ifdef BOTW_COMPANION
     // The single app (26/11): the map is the first section, the Compendium's tabs the others. Their header is on top.
     CompendiumSection::Init(Map::m_Font);
-    // It opens on the section it was closed on (0.1.7). On a tab, the save is still read by the map first, once for both.
+    // It opens on the map (0.2.13, the user: "sempre abra no mapa"); from 0.1.7 to 0.2.12 on the section it was closed
+    // on, from sdmc:/switch/botw-companion/settings.txt, which is no longer read nor written.
     int section = 0;
-    {
-        std::ifstream companionSettings(CompanionSettingsPath);
-        if (companionSettings.is_open())
-            section = CompanionSettings::ReadSection(companionSettings);
-    }
-    const int firstSection = section;
-    Log("COMPANION: opened on section", section);
 #endif
 
     // Load settings if they exist. Legacy settings are immediately rewritten in the versioned format.
@@ -434,14 +424,6 @@ int main()
     Measure::Step("exit");
     Log("Exiting...");
 #ifdef BOTW_COMPANION
-    if (section != firstSection)
-    {
-        std::ofstream companionSettings(CompanionSettingsPath);
-        if (companionSettings.is_open() && CompanionSettings::WriteSection(companionSettings, section))
-            Log("COMPANION: saved section", section);
-        else
-            Log("COMPANION: the section could not be saved");
-    }
     CompendiumSection::Destroy();
 #endif
 

@@ -2160,10 +2160,13 @@ namespace
         int count = 0;     // identical pots
     };
 
-    // The pots, the most they bring in all first; then what sells as it is. Left out: the monster parts no critter can
-    // cook (0.2.10, the user: "Tirar as partes da Sell"; they are worth more as elixirs) and what the plan keeps, the
-    // prized critters and the Dishes tab's ingredients (0.2.11: "pode tirar o kept for cooking").
-    std::vector<SellLine> SellLines(const App& app)
+    // The pots that bring in the most, only the first ten (0.2.13, the user: "limitar o cook and sell para os top 10, ai
+    // ele vai atualizando os tops": the next ones come up as the stock changes); then what sells as it is. Left out: the
+    // monster parts no critter can cook (0.2.10, the user: "Tirar as partes da Sell"; they are worth more as elixirs)
+    // and what the plan keeps, the prized critters and the Dishes tab's ingredients (0.2.11: "pode tirar o kept for
+    // cooking").
+    constexpr int SellTop = 10;
+    std::vector<SellLine> SellLines(const App& app, int* cookLines = nullptr)
     {
         const SalePlan& s = *app.sale;
         std::vector<SellLine> lines;
@@ -2186,6 +2189,10 @@ namespace
         }
         std::stable_sort(lines.begin(), lines.end(),
                          [](const SellLine& a, const SellLine& b) { return a.price * a.count > b.price * b.count; });
+        if (cookLines)
+            *cookLines = static_cast<int>(lines.size());
+        if (lines.size() > static_cast<size_t>(SellTop))
+            lines.resize(SellTop);
         std::vector<SellLine> raw;
         for (int i = 0; i < s.rawCount; i++)
         {
@@ -2242,21 +2249,31 @@ namespace
     void SellTab(App& app)
     {
         const SalePlan& s = *app.sale;
+        int cookLines = 0;
+        const std::vector<SellLine> lines = SellLines(app, &cookLines);
+        // The cards add up what the list shows, the top pots and what sells as it is (0.2.13, the user: "Só o top 10").
+        int32_t cooked = 0, cookedRaw = 0;
+        int pots = 0;
+        for (const SellLine& l : lines)
+            if (l.group == 0)
+            {
+                cooked += l.price * l.count;
+                cookedRaw += l.raw * l.count;
+                pots += l.count;
+            }
         // The pots are elixirs and, since 0.2.9, food; the pouch takes them a few at a time.
-        const int32_t total = s.cookedTotal + s.rawTotal;
+        const int32_t total = cooked + s.rawTotal;
         const int atATime = std::max(0, PouchDishes - app.dishes);
         const float top =
-            StatCards({MakeStat("All of it sells for", Number(total), Gold,
+            StatCards({MakeStat("The list sells for", Number(total), Gold,
                                 Number(app.plan->rupees + total) + " with your " + Number(app.plan->rupees), 3.7f),
-                       MakeStat("Cooked, " + Number(s.potCount) + " pots", Number(s.cookedTotal), TextColor,
-                                s.potCount > atATime ? Number(atATime) + " at a time"
-                                                     : "raw " + Number(s.cookedRawTotal),
+                       MakeStat("Cooked, " + Number(pots) + " pots", Number(cooked), TextColor,
+                                pots > atATime ? Number(atATime) + " at a time" : "raw " + Number(cookedRaw),
                                 2.0f),
                        MakeStat("Other", Number(s.rawTotal), TextColor, std::string(), 0.75f)},
                       HeaderH + 14) +
             14;
         const float bottom = ScreenH - FooterH;
-        const std::vector<SellLine> lines = SellLines(app);
         if (lines.empty())
         {
             app.visible[2] = 0;
@@ -2270,7 +2287,10 @@ namespace
             counts[l.group]++;
             groupOf.push_back(l.group);
         }
-        const std::vector<GroupTitle> titles = {{"Cook and sell   " + std::to_string(counts[0]), Gold},
+        const std::string cookCount = cookLines > counts[0]
+                                          ? std::to_string(counts[0]) + " of " + std::to_string(cookLines)
+                                          : std::to_string(counts[0]);
+        const std::vector<GroupTitle> titles = {{"Cook and sell   " + cookCount, Gold},
                                                 {"Sell as it is   " + std::to_string(counts[1]), TextDim}};
         const float listW = ListWidth();
         GroupedList(app, 2, groupOf, titles, top, bottom, [&](int i, float ry) {
