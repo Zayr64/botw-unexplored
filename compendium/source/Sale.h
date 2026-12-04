@@ -59,14 +59,6 @@ namespace Compendium
         RawSale dishKept[MaxKeptItems]; // what the player's dishes take (`keep`), most valuable first; not in any total
     };
 
-    // Monster parts cooked with critters bought: one for up to four parts.
-    struct CritterBuy
-    {
-        int critters = 0;
-        int32_t cost = 0;   // what the critters cost
-        int32_t cooked = 0; // the elixirs
-    };
-
     // A critter whose dishes give yellow hearts or extra stamina.
     bool IsPrizedCritter(const Actor& actor);
 
@@ -78,7 +70,4 @@ namespace Compendium
     // dishes, taken from `free` first.
     void PlanSale(const CookData& data, const StockItem* free, int freeCount, int potLimit, SalePlan& out,
                   bool keepPrized = false, const StockItem* keep = nullptr, int keepCount = 0);
-
-    // The plan's monster parts left, cooked with `critter` bought: the most valuable parts first, four to a pot.
-    CritterBuy BuyCritters(const CookData& data, const SalePlan& plan, const Actor& critter);
 }

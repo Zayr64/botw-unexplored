@@ -301,7 +301,6 @@ namespace
         bool wholePouch = false; // dishes from everything in the pouch, not only what is free
         bool sellPrized = false; // the sale also cooks the critters of yellow hearts and extra stamina
         int prizedFree = 0;      // how many of those critters are free
-        CritterBuy critterBuy;   // the sale's monster parts left, cooked with critters bought (0.2.9)
         int tab = 0;
         // One list per tab, and the Reserve's armor view (4: ListOf)
         int cursor[5] = {0, 0, 0, 0, 0};
@@ -470,25 +469,6 @@ namespace
         return nullptr;
     }
 
-    // The critter to buy for the monster parts left: the cheapest a shop sells, not one kept for its dishes.
-    const Actor* CritterToBuy(const App& app)
-    {
-        const Actor* best = nullptr;
-        for (int i = 0; i < app.cook->actorCount; i++)
-        {
-            const Actor& a = app.cook->actors[i];
-            if (!a.HasTag(Tags::CookInsect()) || IsPrizedCritter(a) || IsFairy(a) || !a.hasBuyingPrice || a.buyingPrice <= 0)
-                continue;
-            const ShopItem* shop = app.reserve->FindShopItem(a.hash);
-            if (!shop || shop->crafted)
-                continue;
-            if (!best || a.buyingPrice < best->buyingPrice ||
-                (a.buyingPrice == best->buyingPrice && a.sellingPrice > best->sellingPrice))
-                best = &a;
-        }
-        return best;
-    }
-
     void Compute(App& app)
     {
         const uint8_t mask = TierMask(app);
@@ -561,10 +541,6 @@ namespace
         // Every pot, over as many trips as the pouch needs (until 0.2.9 one trip, the elixirs only)
         PlanSale(*app.cook, freeStock.data(), static_cast<int>(freeStock.size()), MaxSalePots, *app.sale, !app.sellPrized,
                  keep.data(), static_cast<int>(keep.size()));
-        app.critterBuy = CritterBuy();
-        const Actor* critter = app.sale->partsLeft > 0 ? CritterToBuy(app) : nullptr;
-        if (critter)
-            app.critterBuy = BuyCritters(*app.cook, *app.sale, *critter);
     }
 
     bool Load(App& app)
@@ -2158,11 +2134,11 @@ namespace
         int32_t price = 0; // each pot, or the raw sale
         int32_t raw = 0;   // a pot's ingredients sold as they are
         int count = 0;     // identical pots
-        bool allParts = false;   // the one line of the monster parts no critter can cook, each kind in its detail
         bool forDishes = false;  // kept for the dishes of the Dishes tab
     };
 
-    // The pots, the most they bring in all first; then what sells as it is; then the critters kept.
+    // The pots, the most they bring in all first; then what sells as it is; then the critters kept. The monster parts
+    // no critter can cook are left out (0.2.10, the user: "Tirar as partes da Sell"; they are worth more as elixirs).
     std::vector<SellLine> SellLines(const App& app)
     {
         const SalePlan& s = *app.sale;
@@ -2195,18 +2171,6 @@ namespace
             l.rawCount = s.raw[i].count;
             l.price = s.raw[i].price;
             raw.push_back(l);
-        }
-        // The monster parts left: one line, so the list adds up to the total (0.2.8: only in the total and a card)
-        if (s.partsLeft > 0)
-        {
-            SellLine l;
-            l.group = 1;
-            l.allParts = true;
-            l.rawItem = s.partsLeftList[0].item;
-            l.rawCount = s.partsLeft;
-            l.price = s.partsLeftRaw;
-            raw.push_back(l);
-            std::stable_sort(raw.begin(), raw.end(), [](const SellLine& a, const SellLine& b) { return a.price > b.price; });
         }
         lines.insert(lines.end(), raw.begin(), raw.end());
         for (int i = 0; i < s.keptCount; i++)
@@ -2263,46 +2227,12 @@ namespace
         Icons::Item(ActorName(app, l.rawItem), x, y - 33, 44);
         const std::string price = l.group == 1 ? Number(l.price) : std::string();
         const float priceW = price.empty() ? 0.0f : Width(price, 0.46f) + 20;
-        const std::string what = l.allParts ? std::string("Monster parts") : std::string(NameOf(app, l.rawItem));
-        Text(Fit(Number(l.rawCount) + "x " + what, 0.50f, width - 56 - priceW), x + 56, y, 0.50f, TextColor);
+        Text(Fit(Number(l.rawCount) + "x " + NameOf(app, l.rawItem), 0.50f, width - 56 - priceW), x + 56, y, 0.50f,
+             TextColor);
         if (!price.empty())
             Text(price, x + width, y, 0.46f, Gold, ALIGN_RIGHT);
         y += 50;
-        if (l.allParts)
-        {
-            // Each kind, as many as there is room for
-            const SalePlan& s = *app.sale;
-            Text("No critter left to cook them: sell as they are.", x, y, 0.38f, TextDim);
-            // Or critters bought, when that brings more than what they cost
-            const CritterBuy& buy = app.critterBuy;
-            const int32_t more = buy.cooked - l.price - buy.cost;
-            if (buy.critters > 0 && more > 0)
-            {
-                y += 30;
-                const float after = Text("Or buy " + Number(buy.critters) + " critters (" + Number(buy.cost) +
-                                             ") and cook them: ",
-                                         x, y, 0.38f, TextDim);
-                Text("+" + Number(more), after, y, 0.38f, Good);
-            }
-            y += 40;
-            const float rowH = 28, limit = ScreenH - FooterH - 14;
-            for (int i = 0; i < s.partsLeftKinds; i++)
-            {
-                if (y + rowH > limit && i + 1 < s.partsLeftKinds)
-                {
-                    Text("and " + std::to_string(s.partsLeftKinds - i) + " more kinds", x + 36, y, 0.38f, TextDim);
-                    break;
-                }
-                const RawSale& r = s.partsLeftList[i];
-                Icons::Item(ActorName(app, r.item), x, y - 21, 26);
-                const std::string amount = Number(r.price);
-                Text(Fit(Number(r.count) + "x " + NameOf(app, r.item), 0.38f, width - 36 - Width(amount, 0.38f) - 16),
-                     x + 36, y, 0.38f, TextColor);
-                Text(amount, x + width, y, 0.38f, Gold, ALIGN_RIGHT);
-                y += rowH;
-            }
-        }
-        else if (l.group == 1)
+        if (l.group == 1)
             Text("Sell as it is.", x, y, 0.38f, TextDim);
         else if (l.forDishes)
             Text("Kept for " + std::to_string(DishPotsKept) + " pots of each dish in the Dishes tab.", x, y, 0.38f,
@@ -2318,7 +2248,7 @@ namespace
     {
         const SalePlan& s = *app.sale;
         // The pots are elixirs and, since 0.2.9, food; the pouch takes them a few at a time.
-        const int32_t total = s.cookedTotal + s.partsLeftRaw + s.rawTotal;
+        const int32_t total = s.cookedTotal + s.rawTotal;
         const int atATime = std::max(0, PouchDishes - app.dishes);
         const float top =
             StatCards({MakeStat("All of it sells for", Number(total), Gold,
@@ -2327,8 +2257,6 @@ namespace
                                 s.potCount > atATime ? Number(atATime) + " at a time"
                                                      : "raw " + Number(s.cookedRawTotal),
                                 2.0f),
-                       MakeStat("Parts (" + Number(s.partsLeft) + ")", Number(s.partsLeftRaw), TextColor, std::string(),
-                                1.45f),
                        MakeStat("Other", Number(s.rawTotal), TextColor, std::string(), 0.75f)},
                       HeaderH + 14) +
             14;
@@ -2367,7 +2295,7 @@ namespace
             else
             {
                 Icons::Item(ActorName(app, l.rawItem), 20, ry + 4, 26);
-                name = Number(l.rawCount) + "x " + (l.allParts ? std::string("Monster parts") : std::string(NameOf(app, l.rawItem)));
+                name = Number(l.rawCount) + "x " + NameOf(app, l.rawItem);
                 amount = l.group == 1 ? Number(l.price) : std::string("kept");
                 color = l.group == 1 ? Gold : TextDim;
             }

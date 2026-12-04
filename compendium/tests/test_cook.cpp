@@ -270,13 +270,6 @@ namespace
         Check(sale->potCount == 2 && sale->dishKeptCount == 1 && sale->dishKept[0].item == apple->hash &&
                   sale->dishKept[0].count == 2,
               "two apples kept for a dish, five cooked");
-        // The five talons left, cooked with critters bought: one for four, one for the last
-        PlanSale(data, free, 2, 60, *sale);
-        const CritterBuy buy = BuyCritters(data, *sale, *critter);
-        const uint32_t four[5] = {critter->hash, talon->hash, talon->hash, talon->hash, talon->hash};
-        Check(buy.critters == 2 && buy.cost == 2 * critter->buyingPrice &&
-                  buy.cooked == Cook(data, four, 5).price + Cook(data, four, 2).price,
-              "five talons left, two critters to buy: " + std::to_string(buy.cooked));
 
         // A critter that makes yellow hearts stays out of the pots when the plan is asked to keep it.
         const Actor* lizard = data.FindActorByDisplayName("Hearty Lizard");

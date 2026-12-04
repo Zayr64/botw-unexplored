@@ -265,31 +265,4 @@ namespace Compendium
         SortSales(out.raw, out.rawCount);
         SortSales(out.dishKept, out.dishKeptCount);
     }
-
-    CritterBuy BuyCritters(const CookData& data, const SalePlan& plan, const Actor& critter)
-    {
-        CritterBuy buy;
-        // Each part once, by its price
-        std::vector<const Actor*> parts;
-        for (int i = 0; i < plan.partsLeftKinds; i++)
-        {
-            const Actor* a = data.FindActor(plan.partsLeftList[i].item);
-            if (a)
-                parts.insert(parts.end(), static_cast<size_t>(plan.partsLeftList[i].count), a);
-        }
-        std::stable_sort(parts.begin(), parts.end(),
-                         [](const Actor* x, const Actor* y) { return x->sellingPrice > y->sellingPrice; });
-        for (size_t i = 0; i < parts.size(); i += 4)
-        {
-            uint32_t items[5] = {critter.hash};
-            int n = 1;
-            for (size_t j = i; j < parts.size() && j < i + 4; j++)
-                items[n++] = parts[j]->hash;
-            const CookResult r = Cook(data, items, n);
-            buy.critters++;
-            buy.cost += critter.buyingPrice;
-            buy.cooked += r.failure ? 2 : r.price;
-        }
-        return buy;
-    }
 }
