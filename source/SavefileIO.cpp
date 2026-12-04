@@ -218,7 +218,8 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
         }
 #ifdef BOTW_COMPANION
         if (!useLive)
-            SaveShare::SetCopy(std::move(backup)); // what the map shows: the fairies of the header come from it
+            // What the map shows: the fairies of the header and the tabs come from it.
+            SaveShare::SetCopy(std::move(backup), candidate.loadedSlot, candidate.saveTime);
 #endif
         candidate.liveSynced = useLive;
         candidate.liveMessage = useLive ? std::string()
@@ -514,68 +515,65 @@ uint32_t SavefileIO::GetSavefilePlaytime(const std::string& filepath)
 
 uint32_t SavefileIO::GetSavefileTimestamp(const std::string& captionPath)
 {
-    // caption.sav keeps the save time as a POSIX timestamp at offset 0x10.
+    // Quietly: a copy from before zayr8 has no caption.sav. The file has 1,528 bytes; its first record is the time.
     FILE* file = fopen(captionPath.c_str(), "rb");
     if (file == nullptr)
         return 0;
-    uint8_t bytes[4] = {0, 0, 0, 0};
-    const bool read = fseek(file, 0x10, SEEK_SET) == 0 && fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
+    uint8_t bytes[4096];
+    const size_t size = fread(bytes, 1, sizeof(bytes), file);
     fclose(file);
-    if (!read)
-        return 0;
-    const uint32_t timestamp = static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
-                               (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
-    // Between 2017 and 2100; anything else is not a save time.
-    return timestamp >= 1483228800u && timestamp <= 4102444800u ? timestamp : 0;
+    return SaveParser::CaptionTime(bytes, size);
 }
 
 int SavefileIO::GetMostRecentSavefile(const std::string& dir, bool masterMode)
 {
-    // Normal Mode uses slots 0-5, Master Mode 6-7. Backups only have game_data.sav, so they fall back to playtime.
+    // Normal Mode uses slots 0-5, Master Mode 6-7. The dates come from the caption.sav files (1.5 KB); a game_data.sav
+    // (1 MB) is read only when the pick needs it, the newest first.
     const int first = masterMode ? 6 : 0;
     const int last = masterMode ? 7 : 5;
+    const auto file = [&dir](int slot, const char* name) { return dir + std::to_string(slot) + "/" + name; };
     std::vector<SaveLoadDecision::SlotCandidate> slots;
     for (int i = first; i <= last; i++)
     {
         SaveLoadDecision::SlotCandidate slot;
         slot.slot = i;
-        slot.playtime = GetSavefilePlaytime(dir + std::to_string(i) + "/game_data.sav"); // 0 = Save doesn't exist
-        if (slot.playtime != 0)
-            slot.timestamp = GetSavefileTimestamp(dir + std::to_string(i) + "/caption.sav");
+        slot.timestamp = GetSavefileTimestamp(file(i, "caption.sav"));
         slots.push_back(slot);
     }
-    const int mostRecent = SaveLoadDecision::PickMostRecentSlot(slots);
-#ifdef BOTW_COMPANION
-    // Each slot and the rule, so that a log tells why this one (0.2.8)
-    bool byTime = false;
+    SaveLoadDecision::SlotRule rule = SaveLoadDecision::SlotRule::None;
+    const int mostRecent = SaveLoadDecision::PickMostRecentSlot(
+        slots, [&file](int slot) { return GetSavefilePlaytime(file(slot, "game_data.sav")); }, &rule);
+    // Each slot and the rule, so that a log tells why this one
     for (const SaveLoadDecision::SlotCandidate& slot : slots)
     {
-        if (slot.playtime == 0)
-            continue;
-        byTime = slot.timestamp != 0;
-        if (!byTime)
-            break;
-    }
-    for (const SaveLoadDecision::SlotCandidate& slot : slots)
-    {
-        if (slot.playtime == 0)
-            continue;
-        // The game writes its local time as if it were UTC (Map::SourceText)
-        char saved[32] = "no caption.sav";
-        const time_t t = static_cast<time_t>(slot.timestamp);
-        struct tm parts;
-        if (slot.timestamp != 0 && gmtime_r(&t, &parts))
-            strftime(saved, sizeof(saved), "%Y-%m-%d %H:%M:%S", &parts);
-        Log("Slot " + std::to_string(slot.slot) + ": saved " + saved + ", playtime " +
-            std::to_string(slot.playtime / 3600) + " h " + std::to_string(slot.playtime / 60 % 60) + " min");
+        std::string line = "Slot " + std::to_string(slot.slot) + ": ";
+        if (slot.timestamp != 0)
+        {
+            // The game writes its local time as if it were UTC (Map::SourceText)
+            char saved[32] = "?";
+            const time_t t = static_cast<time_t>(slot.timestamp);
+            struct tm parts;
+            if (gmtime_r(&t, &parts))
+                strftime(saved, sizeof(saved), "%Y-%m-%d %H:%M:%S", &parts);
+            line += std::string("saved ") + saved;
+        }
+        else if (access(file(slot.slot, "game_data.sav").c_str(), R_OK) == 0)
+            line += "no date";
+        else
+            continue; // no save there
+        if (slot.read)
+            line += slot.playtime == 0 ? ", not a save"
+                  : ", playtime " + std::to_string(slot.playtime / 3600) + " h " +
+                        std::to_string(slot.playtime / 60 % 60) + " min";
+        else if (slot.timestamp == 0)
+            line += ", left out";
+        Log(line);
     }
     if (mostRecent < 0)
         Log("No save in slots " + std::to_string(first) + " to " + std::to_string(last));
     else
-        Log(std::string("Most recent save slot, by ") + (byTime ? "save time:" : "playtime:"), mostRecent);
-#else
-    Log("Most recent save slot:", mostRecent);
-#endif
+        Log(std::string("Most recent save slot, by ") +
+                (rule == SaveLoadDecision::SlotRule::ByDate ? "date:" : "playtime:"), mostRecent);
     return mostRecent;
 }
 
@@ -948,6 +946,15 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
     parsedState.playerInsideShrine = false;
 }
 
+// The flags this app is about, every Korok, shrine and location: all there, or this is not the data it expects (the
+// game's memory read wrong, or a save cut short: it lost the records of the highest hashes).
+bool HasEveryTrackedFlag(const SavefileIO::ParsedSaveState& parsed)
+{
+    return parsed.foundKoroks.size() + parsed.missingKoroks.size() >= static_cast<size_t>(Data::KoroksCount) &&
+           parsed.foundShrines.size() + parsed.missingShrines.size() >= static_cast<size_t>(Data::ShrineCount) &&
+           parsed.visitedLocations.size() + parsed.unexploredLocations.size() >= static_cast<size_t>(Data::LocationsCount);
+}
+
     HeroPath::Path s_HeroPath;
     double s_HeroPathMeters = 0.0;
 
@@ -997,6 +1004,11 @@ bool ParseFileIntoState(const char *filepath, SavefileIO::ParsedSaveState& parse
         return false;
 
     ApplyRecords(bufferState, parsedState);
+    if (!HasEveryTrackedFlag(parsedState))
+    {
+        Log("Not a whole save (cut short?): Koroks, shrines or locations missing in", filepath);
+        return false;
+    }
     Log("User has DLC:", parsedState.hasDLC ? "true" : "false");
 
     Log("Successfully parsed file", filepath);
@@ -1205,9 +1217,7 @@ bool LoadLive(LiveState& live)
     Log("LIVE: records " + std::to_string(collector.state.records.size()) + ", koroks " + std::to_string(koroks) +
         ", shrines " + std::to_string(shrines) + ", locations " + std::to_string(locations) + ", playtime " +
         std::to_string(collector.state.playtime) + ", map " + collector.mapType + " " + collector.mapName);
-    // The flags this app is about must all be there, or this is not the data it expects.
-    if (koroks < static_cast<size_t>(Data::KoroksCount) || shrines < static_cast<size_t>(Data::ShrineCount) ||
-        locations < static_cast<size_t>(Data::LocationsCount))
+    if (!HasEveryTrackedFlag(live.parsed))
     {
         live.message = "the game's flags do not match this app";
         return false;

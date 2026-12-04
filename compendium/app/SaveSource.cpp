@@ -11,6 +11,8 @@
 #include "LiveGameData.h"
 #include "LiveSave.h"
 #include "Log.h"
+#include "SaveLoadDecision.h"
+#include "SaveParser.h"
 #ifdef BOTW_COMPANION
 #include "SaveShare.h"
 #endif
@@ -46,21 +48,35 @@ namespace SaveSource
             return fclose(f) == 0 && ok;
         }
 
-        // caption.sav keeps the time of the save as a u32 at 0x10.
         uint32_t CaptionTime(const std::string& path)
         {
             std::vector<uint8_t> caption;
-            if (!ReadFile(path, caption) || caption.size() < 0x14)
-                return 0;
-            uint32_t t;
-            memcpy(&t, caption.data() + 0x10, sizeof(t));
-            return t;
+            return ReadFile(path, caption) ? SaveParser::CaptionTime(caption.data(), caption.size()) : 0;
         }
 
-        uint32_t FileTime(const std::string& path)
+        // The newest save among `folders` (each with a game_data.sav and its caption.sav), by the map's rule
+        // (SaveLoadDecision::PickMostRecentSlot): its index, with its bytes in `bytes`; -1 when none is a save.
+        int PickNewest(const std::vector<std::string>& folders, std::vector<uint8_t>& bytes)
         {
-            struct stat info;
-            return stat(path.c_str(), &info) == 0 ? static_cast<uint32_t>(info.st_mtime) : 0;
+            std::vector<SaveLoadDecision::SlotCandidate> slots(folders.size());
+            for (size_t i = 0; i < folders.size(); i++)
+            {
+                slots[i].slot = static_cast<int>(i);
+                slots[i].timestamp = CaptionTime(folders[i] + "/caption.sav");
+            }
+            SaveLoadDecision::SlotRule rule = SaveLoadDecision::SlotRule::None;
+            const int pick = SaveLoadDecision::PickMostRecentSlot(slots, [&folders](int i)
+            {
+                std::vector<uint8_t> save;
+                SaveParser::ParsedSaveState parsed;
+                return ReadFile(folders[i] + "/game_data.sav", save) &&
+                       SaveParser::ParseSaveBuffer(save.data(), save.size(), parsed) ? parsed.playtime : 0u;
+            }, &rule);
+            if (pick < 0 || !ReadFile(folders[pick] + "/game_data.sav", bytes))
+                return -1;
+            Log((rule == SaveLoadDecision::SlotRule::ByDate ? "The newest save by date: " : "The newest save by playtime: ") +
+                folders[pick]);
+            return pick;
         }
 
         bool FindUser(AccountUid& uid)
@@ -151,45 +167,20 @@ namespace SaveSource
             return true;
         }
 
-        // The newest copy among this app's and BotW Unexplored's (any slot).
+        // The newest copy among BotW Unexplored's (any slot; the BotW Companion's map keeps them there) and this app's.
         void LoadCopy(const std::string& profile, Loaded& out)
         {
-            struct Candidate
-            {
-                std::string save;
-                std::string caption;
-                Kind kind;
-                int slot;
-            };
-            std::vector<Candidate> candidates;
-            candidates.push_back({std::string(CopyFolder) + "/" + profile + "/game_data.sav",
-                                  std::string(CopyFolder) + "/" + profile + "/caption.sav", Kind::Copy, -1});
+            std::vector<std::string> folders;
             for (int slot = 0; slot <= 5; slot++)
-            {
-                const std::string dir = "sdmc:/switch/botw-unexplored/saves/" + profile + "/" + std::to_string(slot);
-                candidates.push_back({dir + "/game_data.sav", dir + "/caption.sav", Kind::UnexploredCopy, slot});
-            }
-            uint32_t best = 0;
-            for (const Candidate& c : candidates)
-            {
-                if (FileTime(c.save) == 0)
-                    continue;
-                uint32_t t = CaptionTime(c.caption);
-                const bool fromCaption = t != 0;
-                if (!fromCaption)
-                    t = FileTime(c.save);
-                if (t <= best)
-                    continue;
-                std::vector<uint8_t> bytes;
-                if (!ReadFile(c.save, bytes))
-                    continue;
-                best = t;
-                out.bytes.swap(bytes);
-                out.kind = c.kind;
-                out.slot = c.slot;
-                out.saveTime = fromCaption ? t : 0;
-                out.normalMode = true; // slots 0 to 5
-            }
+                folders.push_back("sdmc:/switch/botw-unexplored/saves/" + profile + "/" + std::to_string(slot));
+            folders.push_back(std::string(CopyFolder) + "/" + profile); // index 6
+            const int pick = PickNewest(folders, out.bytes);
+            if (pick < 0)
+                return;
+            out.kind = pick <= 5 ? Kind::UnexploredCopy : Kind::Copy;
+            out.slot = pick <= 5 ? pick : -1;
+            out.saveTime = CaptionTime(folders[pick] + "/caption.sav");
+            out.normalMode = true; // slots 0 to 5
         }
     }
 
@@ -235,7 +226,17 @@ namespace SaveSource
                 out.gameRunning = true;
                 out.liveMessage = shared.message;
                 Log("LIVE: not from the map's scan:", shared.message);
-                LoadCopy(shared.profile, out);
+                if (!shared.copy.empty())
+                {
+                    // The copy the map shows, not one picked again
+                    out.kind = Kind::UnexploredCopy;
+                    out.bytes = shared.copy;
+                    out.slot = shared.copySlot;
+                    out.saveTime = shared.copyTime;
+                    out.normalMode = shared.copySlot >= 0 && shared.copySlot <= 5;
+                }
+                else
+                    LoadCopy(shared.profile, out);
                 if (out.kind == Kind::None)
                 {
                     out.message = "BotW is open and there is no copy of the save yet: open this app once with the game "
@@ -273,38 +274,18 @@ namespace SaveSource
 
         if (R_SUCCEEDED(fsdevMountSaveDataReadOnly("save", BotwId, uid)))
         {
-            uint32_t newest = 0;
-            int slot = -1;
+            std::vector<std::string> folders;
             for (int i = 0; i <= 5; i++)
-            {
-                const std::string dir = "save:/" + std::to_string(i);
-                if (FileTime(dir + "/game_data.sav") == 0 && CaptionTime(dir + "/caption.sav") == 0)
-                {
-                    // stat() may not report times on the save device: check the file opens instead.
-                    FILE* f = fopen((dir + "/game_data.sav").c_str(), "rb");
-                    if (!f)
-                        continue;
-                    fclose(f);
-                }
-                const uint32_t t = CaptionTime(dir + "/caption.sav");
-                if (slot == -1 || t > newest)
-                {
-                    newest = t;
-                    slot = i;
-                }
-            }
+                folders.push_back("save:/" + std::to_string(i));
+            const int slot = PickNewest(folders, out.bytes);
             std::vector<uint8_t> caption;
             if (slot >= 0)
             {
-                const std::string dir = "save:/" + std::to_string(slot);
-                if (ReadFile(dir + "/game_data.sav", out.bytes))
-                {
-                    ReadFile(dir + "/caption.sav", caption);
-                    out.kind = Kind::Game;
-                    out.slot = slot;
-                    out.saveTime = newest;
-                    out.normalMode = true;
-                }
+                ReadFile(folders[slot] + "/caption.sav", caption);
+                out.kind = Kind::Game;
+                out.slot = slot;
+                out.saveTime = SaveParser::CaptionTime(caption.data(), caption.size());
+                out.normalMode = true;
             }
             fsdevUnmountDevice("save");
             if (out.kind == Kind::Game)

@@ -13,7 +13,9 @@ fi
 /tmp/test_legacy_korok_migration
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_object_model.cpp source/ObjectModel.cpp -o /tmp/test_object_model
 /tmp/test_object_model
-"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_save_load_decision.cpp source/SaveLoadDecision.cpp -o /tmp/test_save_load_decision
+# SAVE_FOLDER: a real BotW save folder (0/ to 5/ with game_data.sav and caption.sav) to check too; CUT_SAVE: a copy of a
+# game_data.sav cut short (never in the repository, either).
+"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_save_load_decision.cpp source/SaveLoadDecision.cpp source/SaveParser.cpp -o /tmp/test_save_load_decision
 /tmp/test_save_load_decision
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_save_parser.cpp source/SaveParser.cpp -o /tmp/test_save_parser
 /tmp/test_save_parser

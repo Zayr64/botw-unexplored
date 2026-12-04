@@ -45,9 +45,11 @@ void SaveShare::SetLiveFailed(const std::string& message, const std::string& pro
     s_Shared.profile = profile;
 }
 
-void SaveShare::SetCopy(std::vector<uint8_t> bytes)
+void SaveShare::SetCopy(std::vector<uint8_t> bytes, int slot, uint32_t saveTime)
 {
     s_Shared.copy = std::move(bytes);
+    s_Shared.copySlot = slot;
+    s_Shared.copyTime = saveTime;
     ++s_Generation;
 }
 
