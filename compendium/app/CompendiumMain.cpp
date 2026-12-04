@@ -2126,7 +2126,7 @@ namespace
 
     struct SellLine
     {
-        int group = 0;           // 0 a pot, 1 sold as it is, 2 a critter kept for cooking
+        int group = 0;           // 0 a pot, 1 sold as it is
         std::vector<Part> parts; // a pot's ingredients
         CookResult result;       // a pot's dish
         uint32_t rawItem = 0;
@@ -2134,11 +2134,11 @@ namespace
         int32_t price = 0; // each pot, or the raw sale
         int32_t raw = 0;   // a pot's ingredients sold as they are
         int count = 0;     // identical pots
-        bool forDishes = false;  // kept for the dishes of the Dishes tab
     };
 
-    // The pots, the most they bring in all first; then what sells as it is; then the critters kept. The monster parts
-    // no critter can cook are left out (0.2.10, the user: "Tirar as partes da Sell"; they are worth more as elixirs).
+    // The pots, the most they bring in all first; then what sells as it is. Left out: the monster parts no critter can
+    // cook (0.2.10, the user: "Tirar as partes da Sell"; they are worth more as elixirs) and what the plan keeps, the
+    // prized critters and the Dishes tab's ingredients (0.2.11: "pode tirar o kept for cooking").
     std::vector<SellLine> SellLines(const App& app)
     {
         const SalePlan& s = *app.sale;
@@ -2173,27 +2173,10 @@ namespace
             raw.push_back(l);
         }
         lines.insert(lines.end(), raw.begin(), raw.end());
-        for (int i = 0; i < s.keptCount; i++)
-        {
-            SellLine l;
-            l.group = 2;
-            l.rawItem = s.kept[i].item;
-            l.rawCount = s.kept[i].count;
-            lines.push_back(l);
-        }
-        for (int i = 0; i < s.dishKeptCount; i++)
-        {
-            SellLine l;
-            l.group = 2;
-            l.forDishes = true;
-            l.rawItem = s.dishKept[i].item;
-            l.rawCount = s.dishKept[i].count;
-            lines.push_back(l);
-        }
         return lines;
     }
 
-    // The selected line: a pot's ingredients and picture, what cooking adds; or why an item is sold or kept as it is.
+    // The selected line: a pot's ingredients and picture, what cooking adds; or an item sold as it is.
     void SellDetail(const App& app, const SellLine& l, float x, float top, float width)
     {
         float y = top + 40;
@@ -2225,23 +2208,11 @@ namespace
             return;
         }
         Icons::Item(ActorName(app, l.rawItem), x, y - 33, 44);
-        const std::string price = l.group == 1 ? Number(l.price) : std::string();
-        const float priceW = price.empty() ? 0.0f : Width(price, 0.46f) + 20;
-        Text(Fit(Number(l.rawCount) + "x " + NameOf(app, l.rawItem), 0.50f, width - 56 - priceW), x + 56, y, 0.50f,
-             TextColor);
-        if (!price.empty())
-            Text(price, x + width, y, 0.46f, Gold, ALIGN_RIGHT);
-        y += 50;
-        if (l.group == 1)
-            Text("Sell as it is.", x, y, 0.38f, TextDim);
-        else if (l.forDishes)
-            Text("Kept for " + std::to_string(DishPotsKept) + " pots of each dish in the Dishes tab.", x, y, 0.38f,
-                 TextDim);
-        else
-        {
-            Text("Kept for cooking: yellow hearts or extra stamina.", x, y, 0.38f, TextDim);
-            Text("Y sells these too.", x, y + 30, 0.38f, TextDim);
-        }
+        const std::string price = Number(l.price);
+        Text(Fit(Number(l.rawCount) + "x " + NameOf(app, l.rawItem), 0.50f, width - 56 - Width(price, 0.46f) - 20), x + 56,
+             y, 0.50f, TextColor);
+        Text(price, x + width, y, 0.46f, Gold, ALIGN_RIGHT);
+        Text("Sell as it is.", x, y + 50, 0.38f, TextDim);
     }
 
     void SellTab(App& app)
@@ -2268,7 +2239,7 @@ namespace
             Text("Nothing free to sell.", 28, top + 40, 0.40f, TextDim);
             return;
         }
-        int counts[3] = {0, 0, 0};
+        int counts[2] = {0, 0};
         std::vector<int> groupOf;
         for (const SellLine& l : lines)
         {
@@ -2276,8 +2247,7 @@ namespace
             groupOf.push_back(l.group);
         }
         const std::vector<GroupTitle> titles = {{"Cook and sell   " + std::to_string(counts[0]), Gold},
-                                                {"Sell as it is   " + std::to_string(counts[1]), TextDim},
-                                                {"Kept for cooking   " + std::to_string(counts[2]), TextDim}};
+                                                {"Sell as it is   " + std::to_string(counts[1]), TextDim}};
         const float listW = ListWidth();
         GroupedList(app, 2, groupOf, titles, top, bottom, [&](int i, float ry) {
             const SellLine& l = lines[i];
@@ -2296,8 +2266,7 @@ namespace
             {
                 Icons::Item(ActorName(app, l.rawItem), 20, ry + 4, 26);
                 name = Number(l.rawCount) + "x " + NameOf(app, l.rawItem);
-                amount = l.group == 1 ? Number(l.price) : std::string("kept");
-                color = l.group == 1 ? Gold : TextDim;
+                amount = Number(l.price);
             }
             const std::string times = l.group == 0 && l.count > 1 ? "x" + std::to_string(l.count) : std::string();
             const float amountW = Width(amount, 0.38f);

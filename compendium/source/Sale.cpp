@@ -204,21 +204,93 @@ namespace Compendium
             pot.price = r.failure ? 0 : r.price;
             return pot.price > pot.rawPrice;
         };
+        // Rock Salt is nothing alone, but four of a kind and the salt sell for more than four, often as much as five
+        // (0.2.11, the user: "Sal como 5º item"); it goes where it adds the most.
+        static const uint32_t saltHash = Crc32("Item_Ore_H");
+        const Actor* salt = nullptr;
+        int32_t saltLeft = 0;
+        for (int f = 0; f < foodKinds; f++)
+            if (food[f].actor->hash == saltHash)
+            {
+                salt = food[f].actor;
+                saltLeft = food[f].count;
+            }
+        struct Cooked
+        {
+            const Actor* actor;
+            int32_t count;
+            SalePot five, four; // five of a kind; four and the salt
+            bool salted = false;
+            int32_t withSalt = 0; // pots of four and the salt
+            int32_t Value(int32_t j) const
+            {
+                const int32_t left = count - 4 * j;
+                return j * four.price + (left / 5) * five.price + (left % 5) * actor->sellingPrice;
+            }
+        };
+        std::vector<Cooked> cooked;
         for (int f = 0; f < foodKinds; f++)
         {
             const Actor& a = *food[f].actor;
-            SalePot pot;
+            if (&a == salt)
+                continue;
+            Cooked c;
+            c.actor = &a;
+            c.count = food[f].count;
             for (int i = 0; i < 5; i++)
-                pot.items[pot.itemCount++] = a.hash;
-            pot.rawPrice = 5 * a.sellingPrice;
-            if (!cookPot(pot))
+                c.five.items[c.five.itemCount++] = a.hash;
+            c.five.rawPrice = 5 * a.sellingPrice;
+            if (!cookPot(c.five))
             {
-                AddRaw(out, a, food[f].count); // salt, rice, wheat, butter...: nothing alone
+                AddRaw(out, a, food[f].count); // rice, wheat, butter...: nothing alone
                 continue;
             }
-            for (int32_t n = food[f].count / 5; n > 0; n--)
-                foodPots.push_back(pot);
-            rest.insert(rest.end(), static_cast<size_t>(food[f].count % 5), &a);
+            if (salt)
+            {
+                for (int i = 0; i < 4; i++)
+                    c.four.items[c.four.itemCount++] = a.hash;
+                c.four.items[c.four.itemCount++] = salt->hash;
+                c.four.rawPrice = 4 * a.sellingPrice + salt->sellingPrice;
+                c.salted = cookPot(c.four);
+            }
+            cooked.push_back(c);
+        }
+        // The salt, a few pots at a time (a pot of four more can change what is left for the pots of five), where it
+        // adds the most for each salt
+        while (salt && saltLeft > 0)
+        {
+            Cooked* best = nullptr;
+            int32_t bestSteps = 0;
+            double bestRate = 0;
+            for (Cooked& c : cooked)
+            {
+                for (int32_t t = 1; c.salted && t <= 5 && t <= saltLeft && 4 * (c.withSalt + t) <= c.count; t++)
+                {
+                    const double rate =
+                        double(c.Value(c.withSalt + t) - c.Value(c.withSalt) - t * salt->sellingPrice) / t;
+                    if (rate > bestRate)
+                    {
+                        bestRate = rate;
+                        best = &c;
+                        bestSteps = t;
+                    }
+                }
+            }
+            if (!best)
+                break;
+            best->withSalt += bestSteps;
+            saltLeft -= bestSteps;
+        }
+        if (salt && saltLeft > 0)
+            AddRaw(out, *salt, saltLeft);
+        for (const Cooked& c : cooked)
+        {
+            for (int32_t n = c.withSalt; n > 0; n--)
+                foodPots.push_back(c.four);
+            const int32_t left = c.count - 4 * c.withSalt;
+            for (int32_t n = left / 5; n > 0; n--)
+                foodPots.push_back(c.five);
+            rest.insert(rest.end(), static_cast<size_t>(left % 5), c.actor);
         }
         std::stable_sort(rest.begin(), rest.end(),
                          [](const Actor* x, const Actor* y) { return x->sellingPrice > y->sellingPrice; });

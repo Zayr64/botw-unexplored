@@ -262,6 +262,31 @@ namespace
         Check(sale->potCount == 3 && sale->cookedTotal == expected.price + applePots && sale->rawCount == 0 &&
                   applePots > 7 * apple->sellingPrice,
               "seven apples in two pots, the fairies not sold: " + std::to_string(applePots));
+        // Rock Salt as the fifth item: eight apples and two salts are two pots of four and the salt (one pot of four
+        // alone would sell for less than five apples and three raw: the plan looks a few pots ahead)
+        const Actor* salt = data.FindActorByDisplayName("Rock Salt");
+        if (!salt)
+        {
+            Check(false, "Rock Salt in the data");
+            return;
+        }
+        StockItem salted[2];
+        salted[0].hash = apple->hash;
+        salted[0].count = 8;
+        salted[1].hash = salt->hash;
+        salted[1].count = 2;
+        PlanSale(data, salted, 2, 60, *sale);
+        const uint32_t fourAndSalt[5] = {apple->hash, apple->hash, apple->hash, apple->hash, salt->hash};
+        const int32_t saltPot = Cook(data, fourAndSalt, 5).price;
+        Check(sale->potCount == 2 && sale->pots[0].items[4] == salt->hash && sale->pots[1].items[4] == salt->hash &&
+                  sale->rawCount == 0 && sale->cookedTotal == 2 * saltPot,
+              "eight apples and two salts in two pots: " + std::to_string(sale->potCount) + " pots, " +
+                  std::to_string(sale->cookedTotal));
+        // With no apple left for it, the salt sells as it is
+        salted[0].count = 5;
+        PlanSale(data, salted, 2, 60, *sale);
+        Check(sale->potCount == 1 && sale->rawCount == 1 && sale->raw[0].item == salt->hash && sale->raw[0].count == 2,
+              "five apples: the salt left raw, " + std::to_string(sale->rawCount));
         // What the player's dishes take is kept out of the sale
         StockItem keepApples;
         keepApples.hash = apple->hash;
