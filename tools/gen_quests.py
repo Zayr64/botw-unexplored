@@ -22,7 +22,8 @@ tools/nxfmt.py.
 - Where: the giver (Orderer) as placed in the map units of the world (the static ones in Pack/TitleBG.pack, the
   dynamic ones in Map/MainField; those of the DLC replace the base ones of the same area). A giver placed more than
   once: the placement nearest the quest's location. No giver on the map: the location's marker (objects whose
-  MessageID is the location); else the first marker of its steps (IndicatorLocations).
+  MessageID is the location); else the first marker of its steps (IndicatorLocations), or the first of the actors
+  its steps point to (IndicatorActors, the Location of each; from 0.2.12).
 - Names: Message/Msg_USen.product.ssarc in Pack/Bootup_USen.pack: QuestMsg/QL_<name>.msbt (<name>_Name and the
   first description) and StaticMsg/LocationMarker.msbt for the location.
 - The giver (version 3): the name the game gives the Orderer, <actor>_Name in the ActorType/*.msbt of the same
@@ -126,7 +127,8 @@ def main():
 
     out = ["# BOTW_UNEXPLORED_QUESTS 3"]
     step_count = marked = with_giver = with_reward = 0
-    how = {"giver": 0, "giver nearest the location": 0, "location": 0, "step marker": 0, "none": 0}
+    how = {"giver": 0, "giver nearest the location": 0, "location": 0, "step marker": 0, "step actor marker": 0,
+           "none": 0}
     for q in quests:
         kind = KINDS.get(q.get("Type"))
         steps = q.get("Steps") or []
@@ -149,10 +151,14 @@ def main():
             where, way = spots[0], "location"
         else:
             where, way = None, "none"
-            for step in steps:
-                for marker in step.get("IndicatorLocations") or []:
-                    where, way = (marker["Location"]["X"], marker["Location"]["Z"]), "step marker"
-                    break
+            # The first marker of its steps: a place (IndicatorLocations), else an actor's (IndicatorActors, whose
+            # Location is where it stands; two quests have only these, and were left out until 0.2.12)
+            for field, label in (("IndicatorLocations", "step marker"), ("IndicatorActors", "step actor marker")):
+                for step in steps:
+                    spot = next((m["Location"] for m in step.get(field) or [] if m.get("Location")), None)
+                    if spot:
+                        where, way = (spot["X"], spot["Z"]), label
+                        break
                 if where:
                     break
         how[way] += 1
