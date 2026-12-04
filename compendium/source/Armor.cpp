@@ -128,17 +128,50 @@ namespace Compendium
         }
         std::sort(upgraded.begin(), upgraded.end());
         std::sort(all.begin(), all.end(), [](const ArmorEntry* a, const ArmorEntry* b) { return strcmp(a->name, b->name) < 0; });
+        // Two lowest levels can share a name: the Snow Boots are Armor_140_Lower, with no upgrades (lent during a quest,
+        // taken back at its end), and Armor_141_Lower, with four (until 0.2.12 only the first was known). They are one
+        // piece: named by the first (as armor_sources.py names its sources), with the levels of the longest chain, and
+        // either counts for the first level.
         std::vector<std::string> names;
+        std::vector<std::vector<const ArmorEntry*>> bases;
         for (const ArmorEntry* a : all)
         {
             const char* label = data.Label(a->hash);
-            if (!label[0] || EndsWith(a->name, "_B") || std::binary_search(upgraded.begin(), upgraded.end(), a->hash) ||
-                std::find(names.begin(), names.end(), label) != names.end())
+            if (!label[0] || EndsWith(a->name, "_B") || std::binary_search(upgraded.begin(), upgraded.end(), a->hash))
                 continue;
+            const auto known = std::find(names.begin(), names.end(), label);
+            if (known != names.end())
+            {
+                bases[known - names.begin()].push_back(a);
+                continue;
+            }
             names.push_back(label);
+            bases.push_back({a});
+        }
+        const auto chainLength = [&](const ArmorEntry* a) {
+            int n = 0;
+            for (const ArmorEntry* e = a; e && n < MaxArmorLevels; e = e->next ? data.FindArmor(e->next) : nullptr)
+                n++;
+            return n;
+        };
+        const auto inPouch = [&](const ArmorEntry* a) {
+            for (int i = 0; i < pouchCount; i++)
+                if (pouch[i].hash == a->hash)
+                    return true;
+            return false;
+        };
+        for (const std::vector<const ArmorEntry*>& group : bases)
+        {
+            const ArmorEntry* a = group[0];
+            for (const ArmorEntry* other : group)
+                if (chainLength(other) > chainLength(a))
+                    a = other;
             ArmorPiece p;
-            p.hash = a->hash;
+            p.hash = group[0]->hash;
             p.slot = SlotOf(a->name);
+            for (const ArmorEntry* other : group)
+                if (other != a && !p.firstToo)
+                    p.firstToo = other;
             for (const ArmorEntry* e = a; e && p.levelCount < MaxArmorLevels; e = e->next ? data.FindArmor(e->next) : nullptr)
                 p.levels[p.levelCount++] = e;
             for (int level = 0; level < p.levelCount; level++)
@@ -148,9 +181,21 @@ namespace Compendium
                 bool got = false;
                 if (save.GetBool(flag, got) && got)
                     p.ever = level;
-                for (int i = 0; i < pouchCount; i++)
-                    if (pouch[i].hash == p.levels[level]->hash)
-                        p.now = std::max(p.now, level);
+                if (inPouch(p.levels[level]))
+                    p.now = std::max(p.now, level);
+            }
+            // Only the other first level in the pouch: the piece is there, but the next level is made from this one
+            bool onlyFirstToo = false;
+            if (p.firstToo)
+            {
+                char flag[80];
+                snprintf(flag, sizeof(flag), "IsGet_%s", p.firstToo->name);
+                bool got = false;
+                if (save.GetBool(flag, got) && got)
+                    p.ever = std::max(p.ever, 0);
+                onlyFirstToo = p.now < 0 && inPouch(p.firstToo);
+                if (onlyFirstToo)
+                    p.now = 0;
             }
             p.ever = std::max(p.ever, p.now);
             if (p.now < 0)
@@ -160,7 +205,9 @@ namespace Compendium
             else
             {
                 const ArmorEntry& next = *p.levels[p.now + 1];
-                p.state = next.star - 1 > fairies ? ArmorState::NeedsFairy : ArmorState::UpgradeNow;
+                p.state = next.star - 1 > fairies ? ArmorState::NeedsFairy
+                          : onlyFirstToo         ? ArmorState::Short
+                                                 : ArmorState::UpgradeNow;
                 for (int k = 0; k < next.ingredientCount && p.state == ArmorState::UpgradeNow; k++)
                     if (!data.FindArmor(next.ingredients[k]) && have[next.ingredients[k]] < next.amounts[k])
                         p.state = ArmorState::Short;

@@ -4,8 +4,9 @@ cook-data.txt, made by gen_cook_data.py from the game's own files.
     ARMORSRC <crc32 of the piece> <kind> <count> <x z>... <text>
     ARMORFX <crc32 of the piece> <text>
 
-The piece is the actor of its lowest level. Kinds: shop, oven, chest, shrine, quest, amiibo, dlc. The positions (on the
-world map, 0 or more) are where the app's A goes, the one nearest Link. The text is "who · where" in English.
+The piece is the actor of its lowest level (the first by name when two share the piece's name: the Snow Boots).
+Kinds: shop, oven, chest, shrine, quest, amiibo, dlc. The positions (on the world map, 0 or more) are where the
+app's A goes, the one nearest Link. The text is "who · where" in English.
 
 The rules were checked on 01/12/2026 against a dump of 1.9.0 and a save (the project's pesquisa-botwmap scripts):
 - Shops: the rows of each NPC's .bshop, but not those with ItemLookGetFlg (sold only once had), nor the Great Fairies'
@@ -34,7 +35,8 @@ QUEST_PIECES = {
     "Armor_006_Lower": "RinelSearch",            # QL_RinelSearch_Finish
     "Armor_046_Head": "FironeMini_TerribleThunder",
     "Armor_049_Lower": "Gerudo_Ch_SnowMT",
-    "Armor_140_Lower": "Gerudo_Ch_SnowMT",
+    "Armor_140_Lower": "Gerudo_Ch_SnowMT",        # lent on taking it (Demo_DeletePorchItemInEquip at its end)
+    "Armor_141_Lower": "Gerudo_Ch_SnowBoots",     # the Snow Boots that go up (GetItemByName, 04/12)
     "Armor_115_Head": "Gerudo_Ch_Helmet",
     "Armor_116_Upper": "PictureMemory",           # Npc_Kakariko001, step flag Kakariko001_GaveChampionShirt
     "Armor_181_Head": "BalladOfHeroZora",
@@ -68,16 +70,21 @@ def armor_source_lines(romfs, dlc, info, names, texts, lines):
     actor; `texts(path)`: the labels and texts of a game message file (path in the message archive, without .msbt)."""
     armor = {n: a for n, a in info.items() if str(a.get("profile", "")) in ("ArmorHead", "ArmorUpper", "ArmorLower")}
     upgraded = {str(a.get("armorNextRankName", "")) for a in armor.values()}
-    pieces, seen = [], set()
+    # A piece is named by the first lowest level of its English name. Two lowest levels can share it: the Snow Boots
+    # are Armor_140_Lower (no upgrades, lent during a quest) and Armor_141_Lower (four levels): one piece, as in the
+    # app's PlanArmor, so what gives either is a source of the piece (until 0.2.12 the second was left out).
+    pieces, piece_of, bases = [], {}, {}
     for name in sorted(armor):
         label = names.get(name)
-        if name in upgraded or not label or label in seen or name.endswith("_B"):
+        if name in upgraded or not label or name.endswith("_B"):
             continue
-        seen.add(label)
-        pieces.append(name)
+        if label not in piece_of:
+            piece_of[label] = name
+            pieces.append(name)
+        bases[name] = piece_of[label]
     root = {}
-    for p in pieces:
-        x = p
+    for base, p in bases.items():
+        x = base
         while x in armor and x not in root:
             root[x] = p
             x = str(armor[x].get("armorNextRankName", ""))
@@ -124,10 +131,10 @@ def armor_source_lines(romfs, dlc, info, names, texts, lines):
     def sold(keeper, item, kind="shop"):
         points = spots.get(keeper.lower(), [])
         name = who(keeper)
-        if root.get(item) != item or not points or not name:
+        if item not in bases or not points or not name:
             return
         where = place(*points[0]) if len(points) == 1 else "moves around"
-        add(item, kind, points, ("Ancient Oven" if kind == "oven" else name) + DOT + where)
+        add(bases[item], kind, points, ("Ancient Oven" if kind == "oven" else name) + DOT + where)
 
     for pack in sorted((romfs / "Actor/Pack").glob("*.sbactorpack")):
         actor = pack.stem
@@ -175,8 +182,8 @@ def armor_source_lines(romfs, dlc, info, names, texts, lines):
     title = oead.Sarc((romfs / "Pack/TitleBG.pack").read_bytes())
     quests = {str(q["Name"]): q for q in oead.byml.from_binary(
         unpacked(title.get_file("Quest/QuestProduct.sbquestpack").data))}
-    for piece, quest in QUEST_PIECES.items():
-        q = quests.get(quest)
+    for actor, quest in QUEST_PIECES.items():
+        q, piece = quests.get(quest), bases.get(actor)
         if q is None or piece not in found:
             continue
         name = texts("QuestMsg/QL_" + quest).get("QL_%s_Name" % quest, quest).strip()
