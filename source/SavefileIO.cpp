@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cstring>
 #include <sstream>
 #include <sys/stat.h>
@@ -218,7 +219,8 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
         }
 #ifdef BOTW_COMPANION
         if (!useLive)
-            SaveShare::SetCopy(std::move(backup)); // what the map shows: the fairies of the header come from it
+            // What the map shows: the fairies of the header and the tabs come from it.
+            SaveShare::SetCopy(std::move(backup), candidate.loadedSlot, candidate.saveTime);
 #endif
         candidate.liveSynced = useLive;
         candidate.liveMessage = useLive ? std::string()
@@ -514,69 +516,78 @@ uint32_t SavefileIO::GetSavefilePlaytime(const std::string& filepath)
 
 uint32_t SavefileIO::GetSavefileTimestamp(const std::string& captionPath)
 {
-    // caption.sav keeps the save time as a POSIX timestamp at offset 0x10.
+    // Quietly: a copy from before zayr8 has no caption.sav. The file has 1,528 bytes; its first record is the time.
     FILE* file = fopen(captionPath.c_str(), "rb");
     if (file == nullptr)
         return 0;
-    uint8_t bytes[4] = {0, 0, 0, 0};
-    const bool read = fseek(file, 0x10, SEEK_SET) == 0 && fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes);
+    uint8_t bytes[4096];
+    const size_t size = fread(bytes, 1, sizeof(bytes), file);
     fclose(file);
-    if (!read)
-        return 0;
-    const uint32_t timestamp = static_cast<uint32_t>(bytes[0]) | (static_cast<uint32_t>(bytes[1]) << 8) |
-                               (static_cast<uint32_t>(bytes[2]) << 16) | (static_cast<uint32_t>(bytes[3]) << 24);
-    // Between 2017 and 2100; anything else is not a save time.
-    return timestamp >= 1483228800u && timestamp <= 4102444800u ? timestamp : 0;
+    return SaveParser::CaptionTime(bytes, size);
 }
 
 int SavefileIO::GetMostRecentSavefile(const std::string& dir, bool masterMode)
 {
-    // Normal Mode uses slots 0-5, Master Mode 6-7. Backups only have game_data.sav, so they fall back to playtime.
+    // Normal Mode uses slots 0-5, Master Mode 6-7. The dates come from the caption.sav files (1.5 KB); a game_data.sav
+    // (1 MB) is read only when the pick needs it, the newest first.
     const int first = masterMode ? 6 : 0;
     const int last = masterMode ? 7 : 5;
+    const auto file = [&dir](int slot, const char* name) { return dir + std::to_string(slot) + "/" + name; };
     std::vector<SaveLoadDecision::SlotCandidate> slots;
     for (int i = first; i <= last; i++)
     {
         SaveLoadDecision::SlotCandidate slot;
         slot.slot = i;
-        slot.playtime = GetSavefilePlaytime(dir + std::to_string(i) + "/game_data.sav"); // 0 = Save doesn't exist
-        if (slot.playtime != 0)
-            slot.timestamp = GetSavefileTimestamp(dir + std::to_string(i) + "/caption.sav");
+        slot.timestamp = GetSavefileTimestamp(file(i, "caption.sav"));
         slots.push_back(slot);
     }
-    const int mostRecent = SaveLoadDecision::PickMostRecentSlot(slots);
-#ifdef BOTW_COMPANION
-    // Each slot and the rule, so that a log tells why this one (0.2.8)
-    bool byTime = false;
+    SaveLoadDecision::SlotRule rule = SaveLoadDecision::SlotRule::None;
+    const int mostRecent = SaveLoadDecision::PickMostRecentSlot(
+        slots, [&file](int slot) { return GetSavefilePlaytime(file(slot, "game_data.sav")); }, &rule);
+    // Each slot and the rule, so that a log tells why this one
     for (const SaveLoadDecision::SlotCandidate& slot : slots)
     {
-        if (slot.playtime == 0)
-            continue;
-        byTime = slot.timestamp != 0;
-        if (!byTime)
-            break;
-    }
-    for (const SaveLoadDecision::SlotCandidate& slot : slots)
-    {
-        if (slot.playtime == 0)
-            continue;
-        // The game writes its local time as if it were UTC (Map::SourceText)
-        char saved[32] = "no caption.sav";
-        const time_t t = static_cast<time_t>(slot.timestamp);
-        struct tm parts;
-        if (slot.timestamp != 0 && gmtime_r(&t, &parts))
-            strftime(saved, sizeof(saved), "%Y-%m-%d %H:%M:%S", &parts);
-        Log("Slot " + std::to_string(slot.slot) + ": saved " + saved + ", playtime " +
-            std::to_string(slot.playtime / 3600) + " h " + std::to_string(slot.playtime / 60 % 60) + " min");
+        std::string line = "Slot " + std::to_string(slot.slot) + ": ";
+        if (slot.timestamp != 0)
+        {
+            // The game writes its local time as if it were UTC (Map::SourceText)
+            char saved[32] = "?";
+            const time_t t = static_cast<time_t>(slot.timestamp);
+            struct tm parts;
+            if (gmtime_r(&t, &parts))
+                strftime(saved, sizeof(saved), "%Y-%m-%d %H:%M:%S", &parts);
+            line += std::string("saved ") + saved;
+        }
+        else if (access(file(slot.slot, "game_data.sav").c_str(), R_OK) == 0)
+            line += "no date";
+        else
+            continue; // no save there
+        if (slot.read)
+            line += slot.playtime == 0 ? ", not a save"
+                  : ", playtime " + std::to_string(slot.playtime / 3600) + " h " +
+                        std::to_string(slot.playtime / 60 % 60) + " min";
+        else if (slot.timestamp == 0)
+            line += ", left out";
+        Log(line);
     }
     if (mostRecent < 0)
         Log("No save in slots " + std::to_string(first) + " to " + std::to_string(last));
     else
-        Log(std::string("Most recent save slot, by ") + (byTime ? "save time:" : "playtime:"), mostRecent);
-#else
-    Log("Most recent save slot:", mostRecent);
-#endif
+        Log(std::string("Most recent save slot, by ") +
+                (rule == SaveLoadDecision::SlotRule::ByDate ? "date:" : "playtime:"), mostRecent);
     return mostRecent;
+}
+
+namespace
+{
+    // A folder of the copies, made when missing: false (and the log says it) when it could not be.
+    bool MakeFolder(const std::string& path)
+    {
+        if (SavefileIO::DirectoryExists(path) || mkdir(path.c_str(), 0777) == 0)
+            return true;
+        Log("Copy failed: could not make the folder " + path);
+        return false;
+    }
 }
 
 void SavefileIO::CopySavefiles()
@@ -586,92 +597,102 @@ void SavefileIO::CopySavefiles()
 
     if (MostRecentNormalModeFile != -1)
         savefileFolders.push_back(std::to_string(MostRecentNormalModeFile));
-    if (MostRecentMasterModeFile != -1) 
+    if (MostRecentMasterModeFile != -1)
         savefileFolders.push_back(std::to_string(MostRecentMasterModeFile));
 
-    std::string profileIdStr = std::to_string(AccountUid1) + " - " + std::to_string(AccountUid2);
-    std::string savesFolder = "sdmc:/switch/botw-unexplored/saves/" + profileIdStr;
+    const std::string savesFolder = ProfileFolder(AccountUid1, AccountUid2);
+    if (!MakeFolder("sdmc:/switch/botw-unexplored") || !MakeFolder("sdmc:/switch/botw-unexplored/saves") ||
+        !MakeFolder(savesFolder))
+        return;
 
-    if (!DirectoryExists("sdmc:/switch/botw-unexplored"))
-        mkdir("sdmc:/switch/botw-unexplored", 0777);
-    if (!DirectoryExists("sdmc:/switch/botw-unexplored/saves"))
-        mkdir("sdmc:/switch/botw-unexplored/saves", 0777);
-    if (!DirectoryExists(savesFolder))
-        mkdir(savesFolder.c_str(), 0777);
-
-    for (unsigned int i = 0; i < savefileFolders.size(); i++)
+    for (const std::string& slot : savefileFolders)
     {
-        // Create the destination folder if it doesn't exist
-        if (!DirectoryExists(savesFolder + "/" + savefileFolders[i]))
-            mkdir(std::string(savesFolder + "/" + savefileFolders[i]).c_str(), 0777);
-
-        // Copy the savefiles
-        std::string target = savesFolder + "/" + savefileFolders[i] + "/game_data.sav";
-
-#ifdef BOTW_COMPANION
-        // The log says it only when it was done (0.2.8: "Copied" came out either way)
-        const bool copied = CopyFile("save:/" + savefileFolders[i] + "/game_data.sav", target) == 0;
-        // The save time, so that the backup can tell how old it is.
-        const bool captionCopied = CopyFile("save:/" + savefileFolders[i] + "/caption.sav",
-                                            savesFolder + "/" + savefileFolders[i] + "/caption.sav") == 0;
-        Log((copied ? "Copied savefile " : "FAILED to copy savefile ") + savefileFolders[i] + " to " + target +
-            (captionCopied ? "" : " (caption.sav not copied)"));
-#else
-        CopyFile("save:/" + savefileFolders[i] + "/game_data.sav", target);
-        // The save time, so that the backup can tell how old it is.
-        CopyFile("save:/" + savefileFolders[i] + "/caption.sav", savesFolder + "/" + savefileFolders[i] + "/caption.sav");
-
-        Log("Copied savefile " + savefileFolders[i] + " to " + target);
-#endif
+        const std::string folder = savesFolder + "/" + slot;
+        // game_data.sav first, its date (caption.sav) only once it is copied: a copy that did not finish never looks
+        // newer than it is.
+        std::string why;
+        if (!MakeFolder(folder))
+            continue;
+        if (CopyFile("save:/" + slot + "/game_data.sav", folder + "/game_data.sav", why) &&
+            CopyFile("save:/" + slot + "/caption.sav", folder + "/caption.sav", why))
+            Log("Copied savefile " + slot + " to " + folder);
+        else
+            Log("Copy failed: " + why);
     }
 
     // The Hero's Path, kept with the copies for when the game is open.
     const std::string trackerFolder = savesFolder + "/tracker";
-    if (!DirectoryExists(trackerFolder))
-        mkdir(trackerFolder.c_str(), 0777);
+    if (!MakeFolder(trackerFolder))
+        return;
     for (int i = 0; i < HeroPath::MaxFiles; ++i)
     {
         char name[32];
         std::snprintf(name, sizeof(name), "/trackblock%02d.sav", i);
         // Most of the 30 names are not there: asked quietly, not through FileExists, which logs each miss.
         const std::string source = std::string("save:/tracker") + name;
-        if (access(source.c_str(), R_OK) == 0)
-            CopyFile(source, trackerFolder + name);
+        std::string why;
+        if (access(source.c_str(), R_OK) == 0 && !CopyFile(source, trackerFolder + name, why))
+            Log("Copy failed: " + why);
     }
-
 }
 
-s32 SavefileIO::CopyFile(const std::string &srcPath, const std::string &dstPath)
+bool SavefileIO::CopyFile(const std::string& srcPath, const std::string& dstPath, std::string& why)
 {
-    FILE *src = fopen(srcPath.c_str(), "rb");
+    // Written to "<name>.tmp" and given the name only once whole: a copy that stops halfway (the card full, the console
+    // turned off) never takes the place of the last one. Horizon's file system does not rename over a file, so the old
+    // copy is removed just before.
+    const std::string tmpPath = dstPath + ".tmp";
+    FILE* src = fopen(srcPath.c_str(), "rb");
     if (src == nullptr)
-        return -1;
-    FILE *dst = fopen(dstPath.c_str(), "wb+");
+    {
+        why = "could not open " + srcPath;
+        return false;
+    }
+    FILE* dst = fopen(tmpPath.c_str(), "wb");
     if (dst == nullptr)
     {
         fclose(src);
-        return -1;
+        why = "could not write " + tmpPath;
+        return false;
     }
-
-    fseek(src, 0, SEEK_END);
+    long expected = -1;
+    if (fseek(src, 0, SEEK_END) == 0)
+        expected = ftell(src);
     rewind(src);
-
-    size_t size;
     std::vector<char> buffer(0x50000);
-    while ((size = fread(buffer.data(), 1, buffer.size(), src)) > 0)
+    long copied = 0;
+    bool written = true;
+    size_t size;
+    while (written && (size = fread(buffer.data(), 1, buffer.size(), src)) > 0)
     {
-        if (fwrite(buffer.data(), 1, size, dst) != size)
-        {
-            fclose(src);
-            fclose(dst);
-            return -1;
-        }
+        written = fwrite(buffer.data(), 1, size, dst) == size;
+        copied += static_cast<long>(size);
     }
-
+    const bool readFailed = ferror(src) != 0;
     fclose(src);
-    fclose(dst);
-
-    return 0;
+    written = fflush(dst) == 0 && written;
+    written = fclose(dst) == 0 && written;
+    struct stat info;
+    const long onCard = stat(tmpPath.c_str(), &info) == 0 ? static_cast<long>(info.st_size) : -1;
+    if (readFailed)
+        why = "could not read " + srcPath;
+    else if (!written)
+        why = "could not write " + tmpPath + " (card full?)";
+    else if (copied != expected || onCard != expected)
+        why = tmpPath + " has " + std::to_string(onCard) + " bytes of " + std::to_string(expected);
+    else if (remove(dstPath.c_str()) != 0 && errno != ENOENT)
+        why = "could not replace " + dstPath;
+    if (!why.empty())
+    {
+        remove(tmpPath.c_str());
+        return false;
+    }
+    if (rename(tmpPath.c_str(), dstPath.c_str()) != 0)
+    {
+        why = "could not rename " + tmpPath + " (the whole copy stays there)";
+        return false;
+    }
+    return true;
 }
 
 bool SavefileIO::DirectoryExists(const std::string &filepath)
@@ -948,6 +969,15 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
     parsedState.playerInsideShrine = false;
 }
 
+// The flags this app is about, every Korok, shrine and location: all there, or this is not the data it expects (the
+// game's memory read wrong, or a save cut short: it lost the records of the highest hashes).
+bool HasEveryTrackedFlag(const SavefileIO::ParsedSaveState& parsed)
+{
+    return parsed.foundKoroks.size() + parsed.missingKoroks.size() >= static_cast<size_t>(Data::KoroksCount) &&
+           parsed.foundShrines.size() + parsed.missingShrines.size() >= static_cast<size_t>(Data::ShrineCount) &&
+           parsed.visitedLocations.size() + parsed.unexploredLocations.size() >= static_cast<size_t>(Data::LocationsCount);
+}
+
     HeroPath::Path s_HeroPath;
     double s_HeroPathMeters = 0.0;
 
@@ -997,6 +1027,11 @@ bool ParseFileIntoState(const char *filepath, SavefileIO::ParsedSaveState& parse
         return false;
 
     ApplyRecords(bufferState, parsedState);
+    if (!HasEveryTrackedFlag(parsedState))
+    {
+        Log("Not a whole save (cut short?): Koroks, shrines or locations missing in", filepath);
+        return false;
+    }
     Log("User has DLC:", parsedState.hasDLC ? "true" : "false");
 
     Log("Successfully parsed file", filepath);
@@ -1205,9 +1240,7 @@ bool LoadLive(LiveState& live)
     Log("LIVE: records " + std::to_string(collector.state.records.size()) + ", koroks " + std::to_string(koroks) +
         ", shrines " + std::to_string(shrines) + ", locations " + std::to_string(locations) + ", playtime " +
         std::to_string(collector.state.playtime) + ", map " + collector.mapType + " " + collector.mapName);
-    // The flags this app is about must all be there, or this is not the data it expects.
-    if (koroks < static_cast<size_t>(Data::KoroksCount) || shrines < static_cast<size_t>(Data::ShrineCount) ||
-        locations < static_cast<size_t>(Data::LocationsCount))
+    if (!HasEveryTrackedFlag(live.parsed))
     {
         live.message = "the game's flags do not match this app";
         return false;

@@ -30,13 +30,15 @@ namespace SaveShare
         std::string message;        // LiveFailed: why
         bool masterMode = false;    // Live: the game runs Master Mode
         std::vector<uint8_t> copy;  // with the game running and the map showing a copy of the save: that copy
+        int copySlot = -1;          // its slot
+        uint32_t copyTime = 0;      // its date (caption.sav's, else the file's), 0 if unknown
     };
 
     void Clear();
     void SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime, const std::string& profile);
     void SetLive(std::vector<uint8_t> bytes, const std::string& profile, bool masterMode);
     void SetLiveFailed(const std::string& message, const std::string& profile);
-    void SetCopy(std::vector<uint8_t> bytes); // along with what is shared already
+    void SetCopy(std::vector<uint8_t> bytes, int slot, uint32_t saveTime); // along with what is shared already
     const Shared& Get();
     // Changes each time something is shared or cleared.
     uint32_t Generation();

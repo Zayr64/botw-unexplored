@@ -1,5 +1,7 @@
 #include "SaveLoadDecision.h"
 
+#include <algorithm>
+
 SaveLoadDecision::Outcome SaveLoadDecision::Resolve(MountStatus mountStatus, bool requestedMasterMode, bool parseSucceeded)
 {
     Outcome outcome;
@@ -21,38 +23,42 @@ SaveLoadDecision::ProfilePickerStatus SaveLoadDecision::ResolveProfilePicker(boo
     return validUid ? ProfilePickerStatus::Selected : ProfilePickerStatus::NotSelected;
 }
 
-int SaveLoadDecision::PickMostRecentSlot(const std::vector<SlotCandidate>& slots)
+int SaveLoadDecision::PickMostRecentSlot(std::vector<SlotCandidate>& slots,
+                                         const std::function<uint32_t(int)>& playtime, SlotRule* rule)
 {
-    bool allHaveTimestamp = false;
-    for (const SlotCandidate& candidate : slots)
+    const auto read = [&playtime](SlotCandidate& candidate)
     {
-        if (candidate.playtime == 0)
-            continue;
-        if (candidate.timestamp == 0)
-        {
-            allHaveTimestamp = false;
-            break;
-        }
-        allHaveTimestamp = true;
-    }
-
-    int best = -1;
-    uint32_t bestTimestamp = 0;
-    uint32_t bestPlaytime = 0;
-    for (const SlotCandidate& candidate : slots)
+        if (!candidate.read)
+            candidate.playtime = playtime(candidate.slot);
+        candidate.read = true;
+        return candidate.playtime;
+    };
+    // The dated slots, newest first (the same time: the higher slot first, as the playtime ties are broken).
+    std::vector<SlotCandidate*> dated;
+    for (SlotCandidate& candidate : slots)
+        if (candidate.timestamp != 0)
+            dated.push_back(&candidate);
+    std::sort(dated.begin(), dated.end(), [](const SlotCandidate* a, const SlotCandidate* b)
+              { return a->timestamp != b->timestamp ? a->timestamp > b->timestamp : a->slot > b->slot; });
+    SlotCandidate* best = nullptr;
+    for (size_t i = 0; i < dated.size() && best == nullptr; ++i)
     {
-        if (candidate.playtime == 0)
+        if (read(*dated[i]) == 0)
             continue;
-        const bool newer = allHaveTimestamp
-            ? (candidate.timestamp > bestTimestamp ||
-               (candidate.timestamp == bestTimestamp && candidate.playtime >= bestPlaytime))
-            : candidate.playtime >= bestPlaytime;
-        if (best == -1 || newer)
-        {
-            best = candidate.slot;
-            bestTimestamp = candidate.timestamp;
-            bestPlaytime = candidate.playtime;
-        }
+        best = dated[i];
+        for (size_t j = i + 1; j < dated.size() && dated[j]->timestamp == best->timestamp; ++j)
+            if (read(*dated[j]) > best->playtime)
+                best = dated[j];
     }
-    return best;
+    if (rule)
+        *rule = SlotRule::ByDate;
+    if (best == nullptr)
+    {
+        for (SlotCandidate& candidate : slots)
+            if (candidate.timestamp == 0 && read(candidate) != 0 && (best == nullptr || candidate.playtime >= best->playtime))
+                best = &candidate;
+        if (rule)
+            *rule = best ? SlotRule::ByPlaytime : SlotRule::None;
+    }
+    return best ? best->slot : -1;
 }

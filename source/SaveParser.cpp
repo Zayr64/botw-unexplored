@@ -42,6 +42,9 @@ bool SaveParser::ParseSaveBuffer(const uint8_t* data, size_t size, ParsedSaveSta
     // record sizes cannot be distinguished from corruption and are rejected.
     if (trailingDataSize != 0 && trailingDataSize != SupportedTrailingDataSize)
         return false;
+    // A copy cut short at a cluster ends with half a record, not with the trailer.
+    if (trailingDataSize == SupportedTrailingDataSize && ReadU32(data, size - SupportedTrailingDataSize) != Trailer)
+        return false;
 
     const size_t recordCount = (size - HeaderSize) / RecordSize;
     if (recordCount < MinimumRecordCount)
@@ -78,4 +81,17 @@ bool SaveParser::ParseSaveBuffer(const uint8_t* data, size_t size, ParsedSaveSta
 
     result = candidate;
     return true;
+}
+
+uint32_t SaveParser::CaptionTime(const uint8_t* data, size_t size)
+{
+    if (data == nullptr)
+        return 0;
+    for (size_t offset = HeaderSize; offset + RecordSize <= size; offset += RecordSize)
+        if (ReadU32(data, offset) == SaveTimeHash)
+        {
+            const uint32_t time = ReadU32(data, offset + 4);
+            return time >= 1483228800u && time <= 4102444800u ? time : 0;
+        }
+    return 0;
 }
