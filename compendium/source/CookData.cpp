@@ -82,6 +82,12 @@ namespace Compendium
             effects[i] = EffectEntry();
             effectNames[i][0] = '\0';
         }
+        fileEnd = DataFileEnd::Check(text, size);
+        if (fileEnd.status == DataFileEnd::Status::Cut)
+        {
+            DataFileEnd::Describe(fileEnd, error, errorSize);
+            return false;
+        }
 
         bool header = false;
         bool system = false;
@@ -213,7 +219,7 @@ namespace Compendium
                 if (ok)
                     singleRecipeCount++;
             }
-            // TAG lines and anything unknown: names for people reading the file.
+            // TAG lines and anything unknown: names for people reading the file. END: checked above.
 
             if (!ok)
             {

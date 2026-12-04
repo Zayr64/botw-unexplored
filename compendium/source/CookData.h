@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "../../source/DataFileEnd.h"
+
 // The game's cooking data (ActorInfo values, Cooking/CookData), read from cook-data.txt.
 //
 // The file is generated on the PC from a dump of the game (compendium/tools/gen_cook_data.py) and lives only on the SD
@@ -117,8 +119,10 @@ namespace Compendium
     class CookData
     {
     public:
-        // Parses the text of cook-data.txt. On failure, returns false and leaves a short reason in `error`.
+        // Parses the text of cook-data.txt. On failure, returns false and leaves a short reason in `error`. A file whose
+        // END line does not match is refused ("cut"); one without it (made before 0.2.12) is read.
         bool Load(const char* text, size_t size, char* error, size_t errorSize);
+        DataFileEnd::Result fileEnd; // what Load found of the END line, for the log
 
         const Actor* FindActor(uint32_t hash) const;
         const Actor* FindActorByName(const char* name) const;

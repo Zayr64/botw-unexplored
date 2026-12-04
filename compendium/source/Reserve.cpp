@@ -64,6 +64,12 @@ namespace Compendium
     bool ReserveData::Load(const char* text, size_t size, char* error, size_t errorSize)
     {
         armorCount = craftCount = shopItemCount = questCount = labelCount = 0;
+        const DataFileEnd::Result fileEnd = DataFileEnd::Check(text, size);
+        if (fileEnd.status == DataFileEnd::Status::Cut)
+        {
+            DataFileEnd::Describe(fileEnd, error, errorSize);
+            return false;
+        }
         bool ok = true;
         ForEachLine(text, size, [&](const char* kind, TextLine& line, int lineNumber) {
             if (strcmp(kind, "ARMOR") == 0)

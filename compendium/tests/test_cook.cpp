@@ -417,6 +417,18 @@ int main(int argc, char** argv)
     }
     printf("cook-data: %d actors, %d recipes, %d single recipes, CookData %zu bytes\n", data->actorCount,
            data->recipeCount, data->singleRecipeCount, sizeof(CookData));
+    char endNote[96];
+    DataFileEnd::Describe(data->fileEnd, endNote, sizeof(endNote));
+    printf("cook-data: %s\n", endNote);
+    if (data->fileEnd.status == DataFileEnd::Status::Complete)
+    {
+        // A line lost in the middle on the way: refused (0.2.12)
+        const size_t middle = text.find('\n', text.size() / 2) + 1;
+        const std::string lost = text.substr(0, middle) + text.substr(text.find('\n', middle) + 1);
+        std::unique_ptr<CookData> other(new CookData());
+        Check(!other->Load(lost.data(), lost.size(), error, sizeof(error)) && strncmp(error, "cut: ", 5) == 0,
+              "a cook-data.txt with a line lost is refused");
+    }
 
     KnownDishes(*data);
     {

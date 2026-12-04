@@ -69,8 +69,13 @@ namespace Compendium
 
     struct ArmorPiece
     {
-        uint32_t hash = 0;                              // the actor of its lowest level
+        // The actor of its lowest level, the first by name when two share the piece's name (the Snow Boots), which is
+        // the one its ARMORSRC and ARMORFX lines name
+        uint32_t hash = 0;
         const ArmorEntry* levels[MaxArmorLevels] = {};  // the actors of each level, from cook-data's ARMOR lines
+        // Another actor of the same name that counts as the first level (Armor_140_Lower, the Snow Boots with no
+        // upgrades, beside Armor_141_Lower, whose levels are these); null for every other piece
+        const ArmorEntry* firstToo = nullptr;
         int levelCount = 0;
         int slot = 0;  // 0 head, 1 body, 2 legs
         int ever = -1; // the best level ever had (-1 never)
@@ -94,7 +99,8 @@ namespace Compendium
     };
 
     // The pieces are those of the generator (armor_sources.py): the lowest level of each chain with an English name, not
-    // a second look of a piece ("_B"), one per name. `fairies`: the Great Fairies restored (a star N needs N of them).
+    // a second look of a piece ("_B"), one per name (two lowest levels of one name are one piece, with the longer
+    // chain: the Snow Boots, 0.2.12). `fairies`: the Great Fairies restored (a star N needs N of them).
     void PlanArmor(const ReserveData& data, const SaveFile& save, const PouchItem* pouch, int pouchCount, int fairies,
                    ArmorPlan& out);
 }

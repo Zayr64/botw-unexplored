@@ -570,6 +570,9 @@ namespace
         }
 
         Measure::Step("cook-data parsed");
+        char endNote[96];
+        DataFileEnd::Describe(app.cook->fileEnd, endNote, sizeof(endNote));
+        Log("cook-data.txt:", std::string(endNote));
         app.loaded = SaveSource::Load();
         if (app.loaded.kind == SaveSource::Kind::None || !app.save.Load(app.loaded.bytes.data(), app.loaded.bytes.size()))
         {

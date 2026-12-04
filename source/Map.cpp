@@ -789,16 +789,12 @@ bool Map::Init()
     MapObject<Data::LynelIcon>::m_SizeFactor = 0.25f;
 
     // Create the quests, from the SD card (none without the file). Their images are four times the size drawn.
-    if (QuestMap::Load("sdmc:/switch/botw-unexplored/quests.txt"))
-        Log("MAP: quests:", static_cast<int>(QuestMap::Entries().size()));
-    else
-        Log("MAP: no quests.txt, no quests on the map");
+    QuestMap::Load("sdmc:/switch/botw-unexplored/quests.txt");
+    Log("MAP:", QuestMap::LoadNote());
 #ifdef BOTW_COMPANION
     // The shrines' names and trials (0.2.5), from the SD card too
-    if (ShrineTexts::Load("sdmc:/switch/botw-companion/shrines.txt"))
-        Log("MAP: shrine texts read");
-    else
-        Log("MAP: no shrines.txt, shrine cards without the trial");
+    ShrineTexts::Load("sdmc:/switch/botw-companion/shrines.txt");
+    Log("MAP:", ShrineTexts::LoadNote());
 #endif
     const int questSlots = std::max(1, static_cast<int>(QuestMap::Entries().size()));
     m_Quests = new MapObject<Data::QuestIcon>[questSlots];
@@ -1023,8 +1019,8 @@ void Map::UpdateMapObjects(bool recenter)
     {
         const QuestMap::Entry& quest = quests[i];
         const bool taken = SavefileIO::IsProgressFlagSet(quest.startHash) || SavefileIO::IsProgressFlagSet(quest.finishHash);
-        const bool available = quest.requiresHash == 0 || SavefileIO::IsProgressFlagSet(quest.requiresHash);
         const bool exists = !quest.dlc || SavefileIO::HasExpansionPass();
+        const bool available = QuestMap::CanBeTaken(quest, isSet, SavefileIO::HasExpansionPass());
         const glm::vec2 position = glm::vec2(quest.x, -quest.z) * MapScale;
         m_Quests[i].m_Position = position;
         m_Quests[i].m_Found = taken;

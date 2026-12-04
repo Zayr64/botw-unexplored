@@ -7,6 +7,9 @@
 namespace
 {
     std::unordered_map<uint32_t, ShrineTexts::Entry> s_Entries;
+    bool s_Found = false;
+    DataFileEnd::Result s_End;
+    bool s_Read = false;
 
     bool ReadHash(const std::string& field, uint32_t& hash)
     {
@@ -20,9 +23,14 @@ namespace
     }
 }
 
-bool ShrineTexts::Parse(const std::string& text, std::unordered_map<uint32_t, Entry>& entries)
+bool ShrineTexts::Parse(const std::string& text, std::unordered_map<uint32_t, Entry>& entries, DataFileEnd::Result* end)
 {
     entries.clear();
+    const DataFileEnd::Result fileEnd = DataFileEnd::Check(text.data(), text.size());
+    if (end)
+        *end = fileEnd;
+    if (fileEnd.status == DataFileEnd::Status::Cut)
+        return false;
     std::istringstream in(text);
     std::string line;
     if (!std::getline(in, line))
@@ -50,15 +58,30 @@ bool ShrineTexts::Parse(const std::string& text, std::unordered_map<uint32_t, En
 
 bool ShrineTexts::Load(const std::string& path)
 {
+    s_End = DataFileEnd::Result();
     std::ifstream file(path, std::ios::binary);
+    s_Found = static_cast<bool>(file);
     if (!file)
     {
         s_Entries.clear();
-        return false;
+        return s_Read = false;
     }
     std::ostringstream text;
     text << file.rdbuf();
-    return Parse(text.str(), s_Entries);
+    return s_Read = Parse(text.str(), s_Entries, &s_End);
+}
+
+std::string ShrineTexts::LoadNote()
+{
+    char end[96];
+    DataFileEnd::Describe(s_End, end, sizeof(end));
+    if (!s_Found)
+        return "no shrines.txt, shrine cards without the trial";
+    if (s_End.status == DataFileEnd::Status::Cut)
+        return "shrines.txt " + std::string(end) + ", shrine cards without the trial";
+    if (!s_Read)
+        return "shrines.txt of another version, shrine cards without the trial";
+    return "shrines.txt: " + std::to_string(s_Entries.size()) + " shrines, " + end;
 }
 
 const ShrineTexts::Entry* ShrineTexts::Find(uint32_t hash)

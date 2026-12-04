@@ -79,6 +79,7 @@ namespace Compendium
     {
     public:
         // Reads the ARMOR, CRAFT, SHOP, ITEM, LABEL and QUEST lines of cook-data.txt (the other lines are CookData's).
+        // A file whose END line does not match is refused, as by CookData::Load.
         bool Load(const char* text, size_t size, char* error, size_t errorSize);
 
         const ArmorEntry* FindArmor(uint32_t hash) const;

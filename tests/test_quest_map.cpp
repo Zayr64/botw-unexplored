@@ -42,8 +42,12 @@ int main()
     assert(!QuestMap::Parse("something else\nside\t0\t1\t2\t0\t0\t0\tA\tB\tC\n", entries) && entries.empty());
     assert(!QuestMap::Parse("", entries));
     assert(QuestMap::Parse("# BOTW_UNEXPLORED_QUESTS 1\n", entries) && entries.empty());
-    assert(!QuestMap::Parse("# BOTW_UNEXPLORED_QUESTS 4\n", entries));
+    QuestMap::FileInfo info;
+    for (const char* header : {"# BOTW_UNEXPLORED_QUESTS 0\n", "# BOTW_UNEXPLORED_QUESTS x\n", "# BOTW_UNEXPLORED_QUESTS \n",
+                               "# BOTW_UNEXPLORED_QUESTS 3 \n", "# BOTW_UNEXPLORED_QUESTS\n"})
+        assert(!QuestMap::Parse(header, entries, &info) && info.found && info.version == 0);
     assert(!QuestMap::Load("this/file/does/not/exist.txt") && QuestMap::Entries().empty());
+    assert(!QuestMap::LoadedFile().found && QuestMap::LoadNote() == "no quests.txt, no quests on the map");
 
     // Version 2: main quests, and the steps after each quest (all but the last)
     const std::string v2 =
@@ -89,6 +93,72 @@ int main()
     assert(v3Entries[1].shrine && v3Entries[1].giver.empty() && v3Entries[1].reward.empty() &&
            v3Entries[1].steps.empty());
 
+    // A later version (0.2.12): read as version 3, the fields past its twelve (and past a step's five) left out; a
+    // quest line short of them is still skipped. Until 0.2.12 such a file gave no quests at all.
+    const std::string v4 =
+        "# BOTW_UNEXPLORED_QUESTS 4\n"
+        "side\t0\t100\t199\t0\t10\t20\tWith more\tPlace\tText\tSomeone\t2 Things\tA field to come\n"
+        "step\t100\t0\t1,2,0\tTaken\tA step field to come\n"
+        "side\t0\t300\t399\t0\t0\t0\tToo few\tPlace\tText\tSomeone\n";
+    assert(QuestMap::Parse(v4, v3Entries, &info) && info.version == 4 && v3Entries.size() == 1);
+    assert(v3Entries[0].giver == "Someone" && v3Entries[0].reward == "2 Things" && v3Entries[0].steps.size() == 1 &&
+           v3Entries[0].steps[0].text == "Taken" && v3Entries[0].steps[0].markers.size() == 1);
+    // Version 3 with a field more on a line: read too (it was skipped)
+    assert(QuestMap::Parse("# BOTW_UNEXPLORED_QUESTS 3\nside\t0\t1\t2\t0\t0\t0\tA\tB\tC\tD\tE\tF\n", v3Entries) &&
+           v3Entries.size() == 1 && v3Entries[0].reward == "E");
+    // Version 2 stays exact: ten fields, five on a step
+    assert(QuestMap::Parse("# BOTW_UNEXPLORED_QUESTS 2\nside\t0\t1\t2\t0\t0\t0\tA\tB\tC\tD\n", v3Entries) &&
+           v3Entries.empty());
+
+    // The END line (0.2.12): "END <the lines before it>", the last line that is not blank
+    const std::string ended = v3 + "END 6\n";
+    assert(QuestMap::Parse(ended, v3Entries, &info) && v3Entries.size() == 2 &&
+           info.end.status == DataFileEnd::Status::Complete && info.end.lines == 6 && info.version == 3);
+    assert(QuestMap::Parse(v3, v3Entries, &info) && v3Entries.size() == 2 && info.end.status == DataFileEnd::Status::NoEnd);
+    // A line lost on the way, a line more, lines after it: refused
+    assert(!QuestMap::Parse(v3 + "END 7\n", v3Entries, &info) && v3Entries.empty() &&
+           info.end.status == DataFileEnd::Status::Cut && info.end.expected == 7 && info.end.lines == 6);
+    assert(!QuestMap::Parse(v3 + "END 6\nside\t0\t9\t8\t0\t0\t0\tAfter\t\t\t\t\n", v3Entries));
+    assert(!QuestMap::Parse(v3 + "END 6\nEND 7\n", v3Entries));
+    // Windows line ends, spaces after the number and blank lines after it are fine
+    std::string windows;
+    for (char c : ended)
+        windows += c == '\n' ? std::string("\r\n") : std::string(1, c);
+    assert(QuestMap::Parse(windows, v3Entries, &info) && info.end.status == DataFileEnd::Status::Complete);
+    assert(QuestMap::Parse(v3 + "END 6  \n\n \n", v3Entries, &info) && info.end.status == DataFileEnd::Status::Complete);
+    // Not END lines: a file of before
+    for (const char* other : {"END\n", "END x\n", "END 6x\n", "ENDS 6\n", " END 6\n"})
+        assert(DataFileEnd::Check((v3 + other).data(), v3.size() + std::strlen(other)).status == DataFileEnd::Status::NoEnd);
+    // Cut anywhere: refused or read, never a crash
+    for (size_t cut = 0; cut <= ended.size(); ++cut)
+        QuestMap::Parse(ended.substr(0, cut), v3Entries);
+
+    // Whether a quest can be taken: its dependency flag; the Expansion Pass's version flags, never in a save, count as
+    // set with the Expansion Pass (0.2.12)
+    const auto crc32 = [](const char* text) {
+        uint32_t crc = 0xFFFFFFFFu;
+        for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); *p; p++)
+        {
+            crc ^= *p;
+            for (int k = 0; k < 8; k++)
+                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+        return ~crc;
+    };
+    assert(QuestMap::IsExpansionPassVersionFlag(crc32("HasAoCVer2")) &&
+           QuestMap::IsExpansionPassVersionFlag(crc32("HasAoCVer3")) &&
+           !QuestMap::IsExpansionPassVersionFlag(crc32("HasAoCVer1")) && !QuestMap::IsExpansionPassVersionFlag(0));
+    QuestMap::Entry dlcQuest;
+    dlcQuest.dlc = true;
+    dlcQuest.requiresHash = crc32("HasAoCVer3");
+    const auto none = [](uint32_t) { return false; };
+    assert(!QuestMap::CanBeTaken(dlcQuest, none, false) && QuestMap::CanBeTaken(dlcQuest, none, true));
+    dlcQuest.requiresHash = crc32("Water_Relic_Finish"); // another quest first: the save tells
+    assert(!QuestMap::CanBeTaken(dlcQuest, none, true));
+    assert(QuestMap::CanBeTaken(dlcQuest, [&](uint32_t hash) { return hash == crc32("Water_Relic_Finish"); }, false));
+    dlcQuest.requiresHash = 0;
+    assert(QuestMap::CanBeTaken(dlcQuest, none, false));
+
     // The step a quest is at: the last one whose flag is set, once taken; -1 when not taken, done or ended early
     std::set<uint32_t> set;
     const auto isSet = [&set](uint32_t hash) { return set.count(hash) > 0; };
@@ -118,15 +188,19 @@ int main()
     {
         assert(QuestMap::Load(path));
         const size_t count = QuestMap::Entries().size();
-        int regions = 0, steps = 0, mains = 0;
+        int regions = 0, steps = 0, mains = 0, versionWaits = 0;
         for (const QuestMap::Entry& entry : QuestMap::Entries())
         {
             regions += QuestMap::RegionOf(entry.startHash) >= 0;
             steps += static_cast<int>(entry.steps.size());
             mains += entry.main;
+            versionWaits += QuestMap::IsExpansionPassVersionFlag(entry.requiresHash);
+            assert(!QuestMap::IsExpansionPassVersionFlag(entry.requiresHash) || entry.dlc);
         }
-        std::printf("%s: %zu quests (%d main), %d steps, %d with a region\n", path, count, mains, steps, regions);
-        assert(count > 100);
+        std::printf("%s: %zu quests (%d main), %d steps, %d with a region, %d waiting for a version of the DLC\n", path,
+                    count, mains, steps, regions, versionWaits);
+        std::printf("%s: %s\n", path, QuestMap::LoadNote().c_str());
+        assert(count > 100 && QuestMap::LoadedFile().version >= 3);
         if (const char* savePath = std::getenv("QUESTS_SAVE"))
         {
             std::ifstream file(savePath, std::ios::binary);

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Makes quests.txt for BotW Unexplored: where each quest is taken, with its name and description, and its steps.
 
-    python3 tools/gen_quests.py <romfs> [<dlc romfs>] [--rewards <rewards.tsv>] > quests.txt
+    python3 tools/gen_quests.py <romfs> <dlc romfs> --rewards <rewards.tsv> > <outside the clone>/quests.txt
 
-The data comes from the game's own files (a dump of version 1.6.0), so the output goes to the SD card only
-(sdmc:/switch/botw-unexplored/quests.txt) and never into this repository. No dependencies: the formats are read by
-tools/nxfmt.py.
+The data comes from the game's own files (a dump; the files on the console are made from 1.9.0), so the output goes
+to the SD card only (sdmc:/switch/botw-unexplored/quests.txt) and never into this repository. No dependencies: the
+formats are read by tools/nxfmt.py. Without the Expansion Pass's folder the givers of its quests are not found;
+without --rewards (a curation kept outside this repository, it names items) the quests go without their reward, and
+a warning says so.
 
 - The quests: Pack/TitleBG.pack -> Quest/QuestProduct.sbquestpack. Type Mini is a side quest, Sub a shrine quest,
   Main a main quest (the app shows a main quest only while it is in progress: the story leads to them). The flags:
@@ -22,7 +24,8 @@ tools/nxfmt.py.
 - Where: the giver (Orderer) as placed in the map units of the world (the static ones in Pack/TitleBG.pack, the
   dynamic ones in Map/MainField; those of the DLC replace the base ones of the same area). A giver placed more than
   once: the placement nearest the quest's location. No giver on the map: the location's marker (objects whose
-  MessageID is the location); else the first marker of its steps (IndicatorLocations).
+  MessageID is the location); else the first marker of its steps (IndicatorLocations), or the first of the actors
+  its steps point to (IndicatorActors, the Location of each; from 0.2.12).
 - Names: Message/Msg_USen.product.ssarc in Pack/Bootup_USen.pack: QuestMsg/QL_<name>.msbt (<name>_Name and the
   first description) and StaticMsg/LocationMarker.msbt for the location.
 - The giver (version 3): the name the game gives the Orderer, <actor>_Name in the ActorType/*.msbt of the same
@@ -35,7 +38,9 @@ Each quest line: kind (side, shrine or main), dlc (0/1), the CRC32 of the start,
 none), x, z, name, location, description, giver, reward; tab separated, after a first line
 "# BOTW_UNEXPLORED_QUESTS 3". After it, one line per step but the last: "step", the CRC32 of its flag, 1 if it ends
 the quest, where the game's markers point while the quest is at it ("x,z,<CRC32 of the flag that turns it off>"
-separated by ";", or empty) and its text. A note on how each position was found goes to stderr.
+separated by ";", or empty) and its text. The last line is "END <the number of lines before it>" (BotW Companion
+0.2.12; the app reads the files without it too, and refuses one whose count does not match). A note on how each
+position was found goes to stderr.
 """
 import math
 import pathlib
@@ -100,6 +105,8 @@ def main():
         at = args.index("--rewards")
         rewards = read_rewards(args[at + 1])
         del args[at:at + 2]
+    else:
+        print("warning: no --rewards <rewards.tsv>: the quests are written without their reward", file=sys.stderr)
     romfs = pathlib.Path(args[0])
     dlc = pathlib.Path(args[1]) if len(args) > 1 else None
     title = nxfmt.sarc((romfs / "Pack/TitleBG.pack").read_bytes())
@@ -124,7 +131,8 @@ def main():
 
     out = ["# BOTW_UNEXPLORED_QUESTS 3"]
     step_count = marked = with_giver = with_reward = 0
-    how = {"giver": 0, "giver nearest the location": 0, "location": 0, "step marker": 0, "none": 0}
+    how = {"giver": 0, "giver nearest the location": 0, "location": 0, "step marker": 0, "step actor marker": 0,
+           "none": 0}
     for q in quests:
         kind = KINDS.get(q.get("Type"))
         steps = q.get("Steps") or []
@@ -147,10 +155,14 @@ def main():
             where, way = spots[0], "location"
         else:
             where, way = None, "none"
-            for step in steps:
-                for marker in step.get("IndicatorLocations") or []:
-                    where, way = (marker["Location"]["X"], marker["Location"]["Z"]), "step marker"
-                    break
+            # The first marker of its steps: a place (IndicatorLocations), else an actor's (IndicatorActors, whose
+            # Location is where it stands; two quests have only these, and were left out until 0.2.12)
+            for field, label in (("IndicatorLocations", "step marker"), ("IndicatorActors", "step actor marker")):
+                for step in steps:
+                    spot = next((m["Location"] for m in step.get(field) or [] if m.get("Location")), None)
+                    if spot:
+                        where, way = (spot["X"], spot["Z"]), label
+                        break
                 if where:
                     break
         how[way] += 1
@@ -181,6 +193,7 @@ def main():
                                   clean(text)]))
             step_count += 1
             marked += bool(points)
+    out.append("END %d" % len(out))  # the lines before it: the app refuses a file cut on its way (0.2.12)
     sys.stdout.buffer.write(("\n".join(out) + "\n").encode("utf-8"))  # UTF-8 whatever the console uses
     print("positions:", how, file=sys.stderr)
     print("steps:", step_count, "with the game's marker:", marked, file=sys.stderr)

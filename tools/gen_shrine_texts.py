@@ -9,7 +9,8 @@ Dungeon<NNN> is a shrine's name, Dungeon<NNN>_sub its trial), so the output goes
 formats. A shrine is known to the app by the CRC32 of Location_Dungeon<NNN>, the flag of its discovery: 120 in the
 base game (000 to 119) and 16 in the Champions' Ballad (120 to 135), whose names the base game's text has too.
 
-After a first line "# BOTW_COMPANION_SHRINES 1", one line per shrine, tab separated: that CRC32, the name, the trial.
+After a first line "# BOTW_COMPANION_SHRINES 1", one line per shrine, tab separated: that CRC32, the name, the trial;
+the last line is "END <the number of lines before it>" (0.2.12; the app refuses a file whose count does not match).
 """
 import pathlib
 import re
@@ -37,9 +38,10 @@ def main():
         if not name:
             sys.exit("no name for " + key)
         lines.append("%d\t%s\t%s" % (zlib.crc32(("Location_" + key).encode()), name, trial))
-    sys.stdout.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
     print("shrines: %d, with a trial: %d" % (len(lines) - 1, sum(1 for l in lines[1:] if l.split("\t")[2])),
           file=sys.stderr)
+    lines.append("END %d" % len(lines))
+    sys.stdout.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
 
 
 if __name__ == "__main__":
