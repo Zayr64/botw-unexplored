@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -88,6 +89,27 @@ Result plGetSharedFontByType(PlFontData* font, PlSharedFontType sharedFontType);
 Result socketInitializeDefault(void);
 void socketExit(void);
 int nxlinkStdio(void);
+
+// The clock (the companion's log): the PC's local time
+typedef enum { TimeType_UserSystemClock, TimeType_NetworkSystemClock, TimeType_LocalSystemClock } TimeType;
+struct TimeCalendarTime { u16 year; u8 month; u8 day; u8 hour; u8 minute; u8 second; u8 pad; };
+struct TimeCalendarAdditionalInfo { u32 wday; u32 yday; char timezoneName[8]; u32 DST; s32 offset; };
+static inline Result timeGetCurrentTime(TimeType, u64* timestamp)
+{
+    *timestamp = static_cast<u64>(::time(nullptr));
+    return 0;
+}
+static inline Result timeToCalendarTimeWithMyRule(u64 timestamp, TimeCalendarTime* c, TimeCalendarAdditionalInfo* info)
+{
+    const time_t t = static_cast<time_t>(timestamp);
+    struct tm parts;
+    if (!localtime_r(&t, &parts))
+        return 1;
+    *c = {static_cast<u16>(parts.tm_year + 1900), static_cast<u8>(parts.tm_mon + 1), static_cast<u8>(parts.tm_mday),
+          static_cast<u8>(parts.tm_hour), static_cast<u8>(parts.tm_min), static_cast<u8>(parts.tm_sec), 0};
+    memset(info, 0, sizeof(*info));
+    return 0;
+}
 
 struct NWindow { int unused; };
 NWindow* nwindowGetDefault(void);

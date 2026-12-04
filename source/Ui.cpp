@@ -49,6 +49,25 @@ namespace
     std::string s_Toast;
     bool s_ToastWarning = false;
     int s_ToastFramesLeft = 0;
+    // The block's header line, drawn by CardEnd only when a body follows (0.2.8: a card without one, a wall or a
+    // Molduga, had the line and a gap of 40 under it)
+    bool s_HeaderLinePending = false;
+    float s_HeaderLineLeft = 0.0f, s_HeaderLineY = 0.0f, s_HeaderBodyTop = 0.0f;
+
+    // The line under a card's header at `y`; `bodyTop` is where a body would start.
+    float HeaderLine(float left, float y, float bodyTop)
+    {
+        if (Ui::CardBlock)
+        {
+            s_HeaderLinePending = true;
+            s_HeaderLineLeft = left;
+            s_HeaderLineY = y;
+            s_HeaderBodyTop = bodyTop;
+        }
+        else
+            Ui::Shapes().AddRect(left, y - 1.0f, left + Ui::PanelInner(), y, Ui::Colors::Hairline);
+        return bodyTop;
+    }
 
     const glm::vec4 CapColor(0.93f, 0.95f, 0.96f, 1.0f);
     const glm::vec3 CapTextColor(0.05f, 0.07f, 0.09f);
@@ -263,8 +282,6 @@ void Ui::Footer(const std::vector<Hint>& allHints, const std::string& allContext
         return width;
     };
     const float room = Right() - Left() - 44.0f;
-    if (!context.empty() && hintsWidth() + TextWidth(context, HintScale) + 24.0f > room)
-        context.clear();
     while (hints.size() > 1 && hintsWidth() > room)
     {
         size_t drop = 0;
@@ -273,6 +290,24 @@ void Ui::Footer(const std::vector<Hint>& allHints, const std::string& allContext
                 drop = i;
         hints.erase(hints.begin() + drop);
     }
+#ifdef BOTW_COMPANION
+    // The name is cut with "..." in the room the hints leave, and goes only when a few letters would not fit
+    // (0.2.8: it went whole)
+    const float contextRoom = room - hintsWidth() - 24.0f;
+    if (!context.empty() && TextWidth(context, HintScale) > contextRoom)
+    {
+        while (!context.empty() && TextWidth(context + "...", HintScale) > contextRoom)
+        {
+            context.pop_back();
+            while (!context.empty() && (static_cast<unsigned char>(context.back()) & 0xC0) == 0x80)
+                context.pop_back(); // the rest of a letter of more than one byte
+        }
+        context = context.size() >= 4 ? context + "..." : std::string();
+    }
+#else
+    if (!context.empty() && hintsWidth() + TextWidth(context, HintScale) + 24.0f > room)
+        context.clear();
+#endif
 
     float x = Right() - 22.0f;
     for (std::vector<Hint>::const_reverse_iterator hint = hints.rbegin(); hint != hints.rend(); ++hint)
@@ -305,6 +340,15 @@ void Ui::Toast(const std::string& text, bool warning)
     s_Toast = text;
     s_ToastWarning = warning;
     s_ToastFramesLeft = ToastFrames;
+}
+
+bool Ui::CurrentToast(std::string& text, bool& warning)
+{
+    if (s_ToastFramesLeft <= 0 || s_Toast.empty())
+        return false;
+    text = s_Toast;
+    warning = s_ToastWarning;
+    return true;
 }
 
 void Ui::DrawToast()
@@ -383,8 +427,7 @@ float Ui::CardHeader(TexturedQuad* icon, float iconHeight, const std::string& pl
         Text(title, glm::vec2(textLeft, top - 56.0f), 0.50f, Colors::Text, ALIGN_LEFT, titleWidth);
         Text(subtitle, glm::vec2(textLeft, top - 80.0f), SubtitleText, Colors::Accent);
     }
-    Shapes().AddRect(left, top - 101.0f, left + PanelInner(), top - 100.0f, Colors::Hairline);
-    return top - 120.0f;
+    return HeaderLine(left, top - 100.0f, top - 120.0f);
 }
 
 float Ui::CardHeaderNamed(TexturedQuad* icon, float iconHeight, const std::string& plainType, const std::string& name,
@@ -412,8 +455,7 @@ float Ui::CardHeaderNamed(TexturedQuad* icon, float iconHeight, const std::strin
     const glm::vec2 size = Text(name, glm::vec2(textLeft, top - 78.0f), 0.50f, Colors::Gold, ALIGN_LEFT, width);
     const float lastBaseline = top - 78.0f - size.y;
     const float line = lastBaseline - 18.0f;
-    Shapes().AddRect(left, line - 1.0f, left + PanelInner(), line, Colors::Hairline);
-    return line - 18.0f;
+    return HeaderLine(left, line, line - 18.0f);
 }
 
 float Ui::CardPicture(TexturedQuad* picture, float top)
@@ -434,13 +476,22 @@ size_t Ui::CardBegin()
     return Shapes().Mark();
 }
 
-void Ui::CardEnd(size_t mark, float contentBottom)
+float Ui::CardEnd(size_t mark, float contentBottom)
 {
     if (!CardBlock)
-        return;
+        return contentBottom;
+    if (s_HeaderLinePending)
+    {
+        s_HeaderLinePending = false;
+        if (contentBottom < s_HeaderBodyTop - 0.5f) // a body: the line between it and the header
+            Shapes().AddRect(s_HeaderLineLeft, s_HeaderLineY - 1.0f, s_HeaderLineLeft + PanelInner(), s_HeaderLineY,
+                             Colors::Hairline);
+        else // none: the block's edge a little under where the line was, the header in its middle
+            contentBottom = s_HeaderLineY + 4.0f;
+    }
     const size_t from = Shapes().Mark();
     if (from < mark)
-        return; // the shapes were drawn in between: nothing left to go under
+        return contentBottom; // the shapes were drawn in between: nothing left to go under
     // The block: the column cut a little under the content
     const float bottom = CardBottom(contentBottom);
     Shapes().AddRect(Left(), bottom, Left() + PanelWidth, Top(), Colors::Panel);
@@ -448,6 +499,7 @@ void Ui::CardEnd(size_t mark, float contentBottom)
     Shapes().AddRect(Left(), bottom - 1.0f, Left() + PanelWidth + 1.0f, bottom, Colors::Hairline);
     SwitchStyle::PanelFrame(Shapes(), Left(), bottom, Left() + PanelWidth, Top(), 7.0f);
     Shapes().MoveUnder(mark, from);
+    return contentBottom;
 }
 
 float Ui::CardBottom(float contentBottom)
@@ -473,12 +525,19 @@ float Ui::StatusRow(float top, const std::string& text, const glm::vec3& dotColo
         Shapes().AddCircle(center, 5.5f, WithAlpha(dotColor, 1.0f));
     else
         Shapes().AddRing(center, 3.5f, 5.5f, WithAlpha(dotColor, 1.0f));
-    Text(text, glm::vec2(left + 24.0f, baseline), CardText, Colors::Text);
 #ifdef COMPANION_LOG_CARDS
     if (TextWidth(text, CardText) > PanelInner() - 24.0f)
         printf("ROWOVER\t%.1f\t%.1f\t%s\n", TextWidth(text, CardText), PanelInner() - 24.0f, text.c_str());
 #endif
+#ifdef BOTW_COMPANION
+    // Wrapped inside the panel (0.2.8: "Not available yet: something else first" went 18 past its edge)
+    const glm::vec2 size = Text(text, glm::vec2(left + 24.0f, baseline), CardText, Colors::Text, ALIGN_LEFT,
+                                PanelInner() - 24.0f);
+    return top - 10.0f - 50.0f * CardText - size.y;
+#else
+    Text(text, glm::vec2(left + 24.0f, baseline), CardText, Colors::Text);
     return top - 10.0f - 50.0f * CardText;
+#endif
 }
 
 float Ui::Paragraph(float top, const std::string& text, float scale, const glm::vec3& color)

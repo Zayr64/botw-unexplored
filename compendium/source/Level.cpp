@@ -73,6 +73,12 @@ namespace Compendium
         return flagMax;
     }
 
+    bool MasterModeOnly(const char* actor)
+    {
+        const size_t n = strlen(actor);
+        return n > 5 && strcmp(actor + n - 5, "_Gold") == 0;
+    }
+
     int32_t Kills(const SaveFile& save, const char* actor)
     {
         char flag[96];
@@ -83,7 +89,7 @@ namespace Compendium
         return kills > 0 ? kills : 0;
     }
 
-    void PlanLevel(const LevelData& data, const SaveFile& save, LevelPlan& out)
+    void PlanLevel(const LevelData& data, const SaveFile& save, LevelPlan& out, bool normalMode)
     {
         out = LevelPlan();
         float sum = 0.0f;
@@ -92,6 +98,12 @@ namespace Compendium
             int32_t kills = 0;
             if (!save.GetS32(data.flags[i].flag, kills))
                 kills = 0;
+            if (normalMode && kills <= 0 && MasterModeOnly(data.flags[i].actor))
+            {
+                out.flags[i].counts = false;
+                continue;
+            }
+            out.kinds++;
             out.maxPoints += data.flags[i].point * static_cast<float>(data.flags[i].max);
             if (kills > 0)
             {

@@ -346,6 +346,7 @@ int main()
         glClear(GL_COLOR_BUFFER_BIT);
 
 #ifdef BOTW_COMPANION
+        Ui::Tick(); // the toast's clock, on every section
         const bool fullScreen = OverTheSections();
         if (!fullScreen)
             section = CompendiumSection::Switch(section, buttonsDown);
@@ -371,6 +372,11 @@ int main()
                 mapSourceBrief = Map::SourceText(mapDot, mapHasDot, true);
                 mapSource = Map::SourceText(mapDot, mapHasDot);
             }
+            // The map's toast over a tab too ("-" there, or the first read with the app opened on a tab)
+            std::string toast;
+            bool toastWarning = false;
+            if (section != 0 && Ui::CurrentToast(toast, toastWarning))
+                CompendiumSection::Toast(toast, toastWarning);
             CompendiumSection::Frame(section, buttonsDown, padGetButtons(&pad), mapSource, mapSourceBrief, mapDot, mapHasDot);
             // A on a piece of the armor view: to the map, where it is got
             std::vector<glm::vec2> places;

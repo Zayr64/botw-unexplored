@@ -1,5 +1,7 @@
 #include "SavefileIO.h"
 
+#include <ctime>
+
 #include <fstream>
 #include <dirent.h>
 #include <iostream>
@@ -186,7 +188,7 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
             // The tabs read what the game holds whatever its mode, as the BotW Compendium does; else a copy.
             const std::string profile = SaveShare::ProfileName(candidate.accountUid1, candidate.accountUid2);
             if (live.tabsReady)
-                SaveShare::SetLive(std::move(live.tabsSave), profile);
+                SaveShare::SetLive(std::move(live.tabsSave), profile, live.masterMode);
             else
                 SaveShare::SetLiveFailed(live.tabsMessage.empty() ? live.message : live.tabsMessage, profile);
         }
@@ -543,7 +545,37 @@ int SavefileIO::GetMostRecentSavefile(const std::string& dir, bool masterMode)
         slots.push_back(slot);
     }
     const int mostRecent = SaveLoadDecision::PickMostRecentSlot(slots);
+#ifdef BOTW_COMPANION
+    // Each slot and the rule, so that a log tells why this one (0.2.8)
+    bool byTime = false;
+    for (const SaveLoadDecision::SlotCandidate& slot : slots)
+    {
+        if (slot.playtime == 0)
+            continue;
+        byTime = slot.timestamp != 0;
+        if (!byTime)
+            break;
+    }
+    for (const SaveLoadDecision::SlotCandidate& slot : slots)
+    {
+        if (slot.playtime == 0)
+            continue;
+        // The game writes its local time as if it were UTC (Map::SourceText)
+        char saved[32] = "no caption.sav";
+        const time_t t = static_cast<time_t>(slot.timestamp);
+        struct tm parts;
+        if (slot.timestamp != 0 && gmtime_r(&t, &parts))
+            strftime(saved, sizeof(saved), "%Y-%m-%d %H:%M:%S", &parts);
+        Log("Slot " + std::to_string(slot.slot) + ": saved " + saved + ", playtime " +
+            std::to_string(slot.playtime / 3600) + " h " + std::to_string(slot.playtime / 60 % 60) + " min");
+    }
+    if (mostRecent < 0)
+        Log("No save in slots " + std::to_string(first) + " to " + std::to_string(last));
+    else
+        Log(std::string("Most recent save slot, by ") + (byTime ? "save time:" : "playtime:"), mostRecent);
+#else
     Log("Most recent save slot:", mostRecent);
+#endif
     return mostRecent;
 }
 
@@ -576,11 +608,21 @@ void SavefileIO::CopySavefiles()
         // Copy the savefiles
         std::string target = savesFolder + "/" + savefileFolders[i] + "/game_data.sav";
 
+#ifdef BOTW_COMPANION
+        // The log says it only when it was done (0.2.8: "Copied" came out either way)
+        const bool copied = CopyFile("save:/" + savefileFolders[i] + "/game_data.sav", target) == 0;
+        // The save time, so that the backup can tell how old it is.
+        const bool captionCopied = CopyFile("save:/" + savefileFolders[i] + "/caption.sav",
+                                            savesFolder + "/" + savefileFolders[i] + "/caption.sav") == 0;
+        Log((copied ? "Copied savefile " : "FAILED to copy savefile ") + savefileFolders[i] + " to " + target +
+            (captionCopied ? "" : " (caption.sav not copied)"));
+#else
         CopyFile("save:/" + savefileFolders[i] + "/game_data.sav", target);
         // The save time, so that the backup can tell how old it is.
         CopyFile("save:/" + savefileFolders[i] + "/caption.sav", savesFolder + "/" + savefileFolders[i] + "/caption.sav");
 
         Log("Copied savefile " + savefileFolders[i] + " to " + target);
+#endif
     }
 
     // The Hero's Path, kept with the copies for when the game is open.

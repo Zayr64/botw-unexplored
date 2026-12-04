@@ -34,6 +34,10 @@ namespace Compendium
     // The overworld bosses (Molduga, Molduking...) are revived by it, so their 10 can be reached.
     int32_t ReachableKills(const char* actor, int32_t flagMax);
 
+    // The golden enemies (Enemy_*_Gold): placed on no map of the game; only Master Mode makes them, raising the rank
+    // of the others. A Normal Mode save never has them.
+    bool MasterModeOnly(const char* actor);
+
     struct Rank
     {
         char actor[NameLength] = {};
@@ -65,6 +69,7 @@ namespace Compendium
     {
         int32_t kills = 0;
         float total = 0.0f; // point x kills
+        bool counts = true; // false for an enemy of Master Mode only in a Normal Mode save: out of the list and the most
     };
 
     struct SpeciesState
@@ -79,6 +84,7 @@ namespace Compendium
     {
         float points = 0.0f;
         float maxPoints = 0.0f;  // with every counter full
+        int kinds = 0;           // the enemies that count (the flags but those of Master Mode only in Normal Mode)
         float enemyLevel = 0.0f;
         float weaponLevel = 0.0f;
         int defeatedKinds = 0; // flags with at least one kill
@@ -89,5 +95,7 @@ namespace Compendium
     // Kills of an enemy as the save counts them: Defeated_<actor>_Num (a bool for the ones counted once).
     int32_t Kills(const SaveFile& save, const char* actor);
 
-    void PlanLevel(const LevelData& data, const SaveFile& save, LevelPlan& out);
+    // normalMode: the save is of Normal Mode (the golden enemies then do not count; one that has kills still does,
+    // as the game sums every flag). False when the mode is not known.
+    void PlanLevel(const LevelData& data, const SaveFile& save, LevelPlan& out, bool normalMode = false);
 }

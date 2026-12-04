@@ -152,6 +152,7 @@ namespace Localization
         HintSection,
         HeroPathOn,
         HeroPathOff,
+        HeroPathNone,
         Count
     };
 

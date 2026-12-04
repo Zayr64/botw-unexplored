@@ -188,6 +188,7 @@ namespace SaveSource
                 out.kind = c.kind;
                 out.slot = c.slot;
                 out.saveTime = fromCaption ? t : 0;
+                out.normalMode = true; // slots 0 to 5
             }
         }
     }
@@ -219,13 +220,16 @@ namespace SaveSource
                 out.bytes = shared.bytes;
                 out.slot = shared.slot;
                 out.saveTime = shared.saveTime;
+                out.normalMode = true;
                 Log("The save the map read, slot", shared.slot);
                 return true;
             case SaveShare::From::Live:
                 out.kind = Kind::Live;
                 out.gameRunning = true;
                 out.bytes = shared.bytes;
-                Log("LIVE: the save the map's scan made");
+                out.normalMode = !shared.masterMode;
+                Log(shared.masterMode ? "LIVE: the save the map's scan made, Master Mode"
+                                      : "LIVE: the save the map's scan made, Normal Mode");
                 return true;
             case SaveShare::From::LiveFailed:
                 out.gameRunning = true;
@@ -299,6 +303,7 @@ namespace SaveSource
                     out.kind = Kind::Game;
                     out.slot = slot;
                     out.saveTime = newest;
+                    out.normalMode = true;
                 }
             }
             fsdevUnmountDevice("save");

@@ -99,6 +99,9 @@ namespace
     // A on a piece of the armor view: the places where it is got, for the map (CompendiumSection::TakeMapRequest)
     std::vector<glm::vec2> g_placeRequest;
     std::vector<std::string> g_placeLabels;
+    // The map's toast over the tab of this frame (CompendiumSection::Toast)
+    std::string g_toast;
+    bool g_toastWarning = false;
 #endif
     glm::mat4 g_projection(1.0f);
     glm::mat4 g_identity(1.0f);
@@ -303,6 +306,7 @@ namespace
         int cursor[5] = {0, 0, 0, 0, 0};
         int scroll[5] = {0, 0, 0, 0, 0};
         int visible[5] = {0, 0, 0, 0, 0}; // rows the list shows at once (0: no scrolling list), for Left/Right
+        int lines[5] = {0, 0, 0, 0, 0};   // a list in groups: its lines, items and group titles (it scrolls past visible)
         bool loading = true;           // the save is still being read
         bool computing = false;        // X or Y was pressed: the dishes are cooked again after this frame
         std::string error;
@@ -570,9 +574,10 @@ namespace
             {
                 app.level = std::move(level);
                 app.levelPlan.reset(new LevelPlan());
-                PlanLevel(*app.level, app.save, *app.levelPlan);
+                PlanLevel(*app.level, app.save, *app.levelPlan, app.loaded.normalMode);
                 for (int i = 0; i < app.level->flagCount; i++)
-                    app.levelRows.push_back({i});
+                    if (app.levelPlan->flags[i].counts)
+                        app.levelRows.push_back({i});
                 // By the points each enemy gives, the fewest first (Ganon last); the enemies whose counter is full
                 // (they add nothing more) after all the others, in the same order (the user's order, 26/11).
                 const LevelPlan& lp = *app.levelPlan;
@@ -587,6 +592,7 @@ namespace
                                        NameOf(app, Crc32(ld.flags[b.index].actor))) < 0;
                 });
                 Log("Level points:", static_cast<int>(lp.points));
+                Log("Level enemies that count:", lp.kinds);
             }
             else
                 Log("No level tables:", std::string(levelError));
@@ -741,8 +747,18 @@ namespace
             return w;
         };
         // On the right the rupees, then where the data comes from; the long form when there is room, else the date.
-        const std::string rupees = app.plan ? Number(app.plan->rupees) : std::string();
-        const float rupeesW = app.plan ? Width(rupees, 0.46f) + 40 : 0.0f;
+        bool hasRupees = app.plan != nullptr;
+        int32_t rupeeCount = app.plan ? app.plan->rupees : 0;
+#ifdef BOTW_COMPANION
+        // Before a tab has read the save, the map's (0.2.8: the header changed shape on the first visit to a tab)
+        if (!hasRupees && CompanionStatus::Get().hasRupees)
+        {
+            hasRupees = true;
+            rupeeCount = CompanionStatus::Get().rupees;
+        }
+#endif
+        const std::string rupees = hasRupees ? Number(rupeeCount) : std::string();
+        const float rupeesW = hasRupees ? Width(rupees, 0.46f) + 40 : 0.0f;
         glm::vec3 dot;
         bool hasDot = false;
         std::string source = SourceText(app, false, dot, hasDot);
@@ -800,7 +816,7 @@ namespace
         if (!source.empty())
             right -= SwitchStyle::Chip(*g_shapes, *g_font, source, right, ScreenH - (HeaderH - SwitchStyle::ChipHeight) / 2,
                                        true, ChipColor, hasDot ? &dot : nullptr) + 16;
-        if (app.plan)
+        if (hasRupees)
         {
             const float w = Width(rupees, 0.46f);
             Text(rupees, right, 37, 0.46f, TextColor, ALIGN_RIGHT);
@@ -837,7 +853,9 @@ namespace
         {
             hints.push_back({"L R", g_section >= 0 ? "section" : "tab", 1});
             hints.push_back({app.tab == 3 ? "Up/Down Left/Right" : "Up/Down", "move", 0});
-            if (app.visible[ListOf(app)] > 0 && RowCount(app) > app.visible[ListOf(app)])
+            // A list in groups scrolls once its items and titles pass what it shows (until 0.2.8 the items alone).
+            const int list = ListOf(app);
+            if (app.visible[list] > 0 && std::max(RowCount(app), app.lines[list]) > app.visible[list])
                 hints.push_back({"Left/Right", "page", 2});
             if (app.tab == 0)
             {
@@ -857,6 +875,8 @@ namespace
             }
             else if (app.tab != 3)
                 hints.push_back({"X", "other needs", 3, app.countHidden ? 1 : 0});
+            if (app.loaded.gameRunning)
+                hints.push_back({"-", "sync", 1}); // as on the map: only with the game running behind the app
 #else
             if (app.tab == 1 && app.armor)
                 hints.push_back({"Y", app.armorView ? "materials" : "armor", 3});
@@ -1274,9 +1294,10 @@ namespace
                 Text(Fit(warn, SmallText, width), x, y, SmallText, Warn);
             }
         }
-        const std::string nothing = app.wholePouch ? "Nothing in the pouch makes this."
-                                                   : "Nothing free makes this. Y searches the whole pouch, X stops "
-                                                     "counting the other needs.";
+        const std::string nothing = app.wholePouch    ? "Nothing in the pouch makes this."
+                                    : app.countHidden ? "Nothing free makes this. Y searches the whole pouch, X stops "
+                                                        "counting the other needs."
+                                                      : "Nothing free makes this. Y searches the whole pouch.";
         const std::vector<ShownDish> shown = ShownDishes(app, g);
         if (shown.empty())
             Text(nothing, x, y + 50, 0.42f, TextColor, ALIGN_LEFT, width);
@@ -1390,6 +1411,7 @@ namespace
         const int count = static_cast<int>(lines.size());
         const int visible = std::max(1, static_cast<int>((bottom - top - 8) / ListLine));
         app.visible[tab] = visible;
+        app.lines[tab] = count;
         if (groupOf.empty())
             return;
         int& cursor = app.cursor[tab];
@@ -1834,6 +1856,14 @@ namespace
         return &app.armor->pieces[rows[std::max(0, std::min(app.cursor[4], static_cast<int>(rows.size()) - 1))]];
     }
 
+    // A source the piece can be got from now: any for one never had; for one had and not carried, only a shop or the
+    // Ancient Oven sell it again (a chest, a shrine or a quest gives it once: until 0.2.8 A went to an opened chest).
+    bool SourceNow(const ArmorPiece& p, const ArmorSource& s)
+    {
+        return s.pointCount > 0 &&
+               (p.state != ArmorState::NotCarried || s.kind == ArmorKind::Shop || s.kind == ArmorKind::Oven);
+    }
+
     // Whether A has somewhere to go: a piece to get with a place on the map.
     bool ArmorOnMap(const App& app)
     {
@@ -1841,7 +1871,7 @@ namespace
         if (!p || (p->state != ArmorState::Missing && p->state != ArmorState::NotCarried))
             return false;
         for (const ArmorSource* s : ArmorSourcesOf(app, *p))
-            if (s->pointCount > 0)
+            if (SourceNow(*p, *s))
                 return true;
         return false;
     }
@@ -1856,7 +1886,7 @@ namespace
         g_placeRequest.clear();
         g_placeLabels.clear();
         for (const ArmorSource* s : ArmorSourcesOf(app, *p))
-            for (int k = 0; k < s->pointCount; k++)
+            for (int k = 0; SourceNow(*p, *s) && k < s->pointCount; k++)
             {
                 g_placeRequest.push_back(glm::vec2(s->x[k], s->z[k]));
                 g_placeLabels.push_back(std::string(NameOf(app, p->hash)) + ": " + s->text);
@@ -2067,6 +2097,7 @@ namespace
         int32_t price = 0; // each pot, or the raw sale
         int32_t raw = 0;   // a pot's ingredients sold as they are
         int count = 0;     // identical pots
+        bool allParts = false;   // the one line of the monster parts no critter can cook, each kind in its detail
     };
 
     // The pots, the most they bring in all first; then what sells as it is; then the critters kept.
@@ -2093,6 +2124,7 @@ namespace
         }
         std::stable_sort(lines.begin(), lines.end(),
                          [](const SellLine& a, const SellLine& b) { return a.price * a.count > b.price * b.count; });
+        std::vector<SellLine> raw;
         for (int i = 0; i < s.rawCount; i++)
         {
             SellLine l;
@@ -2100,8 +2132,21 @@ namespace
             l.rawItem = s.raw[i].item;
             l.rawCount = s.raw[i].count;
             l.price = s.raw[i].price;
-            lines.push_back(l);
+            raw.push_back(l);
         }
+        // The monster parts left: one line, so the list adds up to the total (0.2.8: only in the total and a card)
+        if (s.partsLeft > 0)
+        {
+            SellLine l;
+            l.group = 1;
+            l.allParts = true;
+            l.rawItem = s.partsLeftList[0].item;
+            l.rawCount = s.partsLeft;
+            l.price = s.partsLeftRaw;
+            raw.push_back(l);
+            std::stable_sort(raw.begin(), raw.end(), [](const SellLine& a, const SellLine& b) { return a.price > b.price; });
+        }
+        lines.insert(lines.end(), raw.begin(), raw.end());
         for (int i = 0; i < s.keptCount; i++)
         {
             SellLine l;
@@ -2147,12 +2192,35 @@ namespace
         Icons::Item(ActorName(app, l.rawItem), x, y - 33, 44);
         const std::string price = l.group == 1 ? Number(l.price) : std::string();
         const float priceW = price.empty() ? 0.0f : Width(price, 0.46f) + 20;
-        Text(Fit(std::to_string(l.rawCount) + "x " + NameOf(app, l.rawItem), 0.50f, width - 56 - priceW), x + 56, y, 0.50f,
-             TextColor);
+        const std::string what = l.allParts ? std::string("Monster parts") : std::string(NameOf(app, l.rawItem));
+        Text(Fit(Number(l.rawCount) + "x " + what, 0.50f, width - 56 - priceW), x + 56, y, 0.50f, TextColor);
         if (!price.empty())
             Text(price, x + width, y, 0.46f, Gold, ALIGN_RIGHT);
         y += 50;
-        if (l.group == 1)
+        if (l.allParts)
+        {
+            // Each kind, as many as there is room for
+            const SalePlan& s = *app.sale;
+            Text("No critter left to cook them: sell as they are.", x, y, 0.38f, TextDim);
+            y += 40;
+            const float rowH = 28, limit = ScreenH - FooterH - 14;
+            for (int i = 0; i < s.partsLeftKinds; i++)
+            {
+                if (y + rowH > limit && i + 1 < s.partsLeftKinds)
+                {
+                    Text("and " + std::to_string(s.partsLeftKinds - i) + " more kinds", x + 36, y, 0.38f, TextDim);
+                    break;
+                }
+                const RawSale& r = s.partsLeftList[i];
+                Icons::Item(ActorName(app, r.item), x, y - 21, 26);
+                const std::string amount = Number(r.price);
+                Text(Fit(Number(r.count) + "x " + NameOf(app, r.item), 0.38f, width - 36 - Width(amount, 0.38f) - 16),
+                     x + 36, y, 0.38f, TextColor);
+                Text(amount, x + width, y, 0.38f, Gold, ALIGN_RIGHT);
+                y += rowH;
+            }
+        }
+        else if (l.group == 1)
             Text("Sell as it is.", x, y, 0.38f, TextDim);
         else
         {
@@ -2164,15 +2232,19 @@ namespace
     void SellTab(App& app)
     {
         const SalePlan& s = *app.sale;
-        const int32_t total = s.cookedTotal + s.partsLeftRaw + s.rawTotal;
+        // The free food is in the total and in a card of its own, not in the list (0.2.8: out of everything). Five cards:
+        // shorter titles than before, each card's share by what it needs.
+        const int32_t total = s.cookedTotal + s.partsLeftRaw + s.rawTotal + s.foodTotal;
         const float top =
             StatCards({MakeStat("All of it sells for", Number(total), Gold,
-                                Number(app.plan->rupees + total) + " with your " + Number(app.plan->rupees), 2.0f),
+                                Number(app.plan->rupees + total) + " with your " + Number(app.plan->rupees), 3.7f),
                        MakeStat("Elixirs, " + std::to_string(s.potCount) + " pots", Number(s.cookedTotal), TextColor,
-                                "raw " + Number(s.cookedRawTotal), 1.25f),
-                       MakeStat("Monster parts (" + Number(s.partsLeft) + ")", Number(s.partsLeftRaw), TextColor,
-                                std::string(), 1.15f),
-                       MakeStat("Other items", Number(s.rawTotal), TextColor, std::string(), 0.75f)},
+                                "raw " + Number(s.cookedRawTotal), 2.0f),
+                       MakeStat("Parts (" + Number(s.partsLeft) + ")", Number(s.partsLeftRaw), TextColor, std::string(),
+                                1.45f),
+                       MakeStat("Other", Number(s.rawTotal), TextColor, std::string(), 0.75f),
+                       MakeStat("Food (" + Number(s.foodItems) + ")", Number(s.foodTotal), TextColor, std::string(),
+                                1.25f)},
                       HeaderH + 14) +
             14;
         const float bottom = ScreenH - FooterH;
@@ -2180,7 +2252,8 @@ namespace
         if (lines.empty())
         {
             app.visible[2] = 0;
-            Text("Nothing free to sell.", 28, top + 40, 0.40f, TextDim);
+            // With an empty list, whatever the total holds is food
+            Text(total > 0 ? "Only food left to sell." : "Nothing free to sell.", 28, top + 40, 0.40f, TextDim);
             return;
         }
         int counts[3] = {0, 0, 0};
@@ -2210,7 +2283,7 @@ namespace
             else
             {
                 Icons::Item(ActorName(app, l.rawItem), 20, ry + 4, 26);
-                name = std::to_string(l.rawCount) + "x " + NameOf(app, l.rawItem);
+                name = Number(l.rawCount) + "x " + (l.allParts ? std::string("Monster parts") : std::string(NameOf(app, l.rawItem)));
                 amount = l.group == 1 ? Number(l.price) : std::string("kept");
                 color = l.group == 1 ? Gold : TextDim;
             }
@@ -2240,7 +2313,7 @@ namespace
         const LevelData& d = *app.level;
         const LevelPlan& p = *app.levelPlan;
         char buf[64];
-        Stat points = MakeStat("Points, " + std::to_string(p.defeatedKinds) + " of " + std::to_string(d.flagCount) +
+        Stat points = MakeStat("Points, " + std::to_string(p.defeatedKinds) + " of " + std::to_string(p.kinds) +
                                    " enemies",
                                Number(static_cast<int32_t>(p.points)), Gold, std::string(), 2.4f);
         points.bar = p.maxPoints > 0 ? p.points / p.maxPoints : 0.0f;
@@ -2441,6 +2514,7 @@ namespace
         else
             r.heldFrames = 0;
         const int rows = RowCount(app);
+        const int effectBefore = app.cursor[0];
         if (move && rows > 0)
         {
             // A page moves the window with the cursor (the list keeps both inside when it draws).
@@ -2449,8 +2523,11 @@ namespace
                 app.scroll[list] += move;
             app.cursor[list] = std::max(0, std::min(rows - 1, app.cursor[list] + move));
         }
-        // With room for one dish, A shows the other (the cheapest as strong, or the yellow-heart dish).
-        if ((down & HidNpadButton_A) && app.tab == 0)
+        // With room for one dish, A shows the other (the cheapest as strong, or the yellow-heart dish), when there is
+        // one; each effect opens on its best dish (until 0.2.8 one A left every effect on the second, the weaker).
+        if (app.tab == 0 && app.cursor[0] != effectBefore)
+            app.dishPage = 0;
+        if ((down & HidNpadButton_A) && app.tab == 0 && !DishToggleHint(app).empty())
             app.dishPage = app.dishPage ? 0 : 1;
         // X and Y change what counts as free: the dishes and the sale are computed again, after a frame that says so.
 #ifdef BOTW_COMPANION
@@ -2495,6 +2572,27 @@ namespace
         }
     }
 
+#ifdef BOTW_COMPANION
+    // The map's toast over a tab (0.2.8; until then it waited for the map), as the map draws it, in the tabs' units:
+    // drawn after the tab, over its icons too.
+    void DrawToast()
+    {
+        if (g_toast.empty())
+            return;
+        const float scale = SmallText, h = 34.0f;
+        const std::string text = Fit(g_toast, scale, ScreenW - 120);
+        const float w = Width(text, scale) + 52.0f;
+        const float x = (ScreenW - w) * 0.5f, top = ScreenH - FooterH - 13.0f - h;
+        g_font->BeginBatch();
+        RoundRect(x, top, w, h, h * 0.5f, glm::vec4(0.02f, 0.03f, 0.04f, 0.92f));
+        g_shapes->AddCircle(glm::vec2(x + 20.0f, ScreenH - top - h * 0.5f), 4.6f,
+                            glm::vec4(g_toastWarning ? Warn : Good, 1.0f));
+        Text(text, x + 32.0f, top + h * 0.5f + SwitchStyle::CapHeight(*g_font, scale) * 0.5f, scale, TextColor);
+        g_shapes->Render(g_projection);
+        g_font->RenderBatch();
+    }
+#endif
+
     // One frame drawn: the header, and with `content` the tab (or what is going on) and the footer. Shapes, icons and
     // text all go into queues: the shapes are drawn first, then the icons, then the text.
     void TabFrame(Runtime& r, bool content)
@@ -2524,6 +2622,11 @@ namespace
         g_shapes->Render(g_projection);
         Icons::Flush(g_projection, ScreenH);
         g_font->RenderBatch();
+#ifdef BOTW_COMPANION
+        if (content)
+            DrawToast();
+        g_toast.clear();
+#endif
     }
 
 #ifdef BOTW_COMPANION
@@ -2650,6 +2753,12 @@ void CompendiumSection::Frame(int section, u64 down, u64 held, const std::string
         TabInput(r, down, held, false);
     }
     TabFrame(r, content);
+}
+
+void CompendiumSection::Toast(const std::string& text, bool warning)
+{
+    g_toast = text;
+    g_toastWarning = warning;
 }
 
 void CompendiumSection::AfterFrame(int section)

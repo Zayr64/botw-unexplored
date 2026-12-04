@@ -44,7 +44,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 
 APP_TITLE	:=	BotW Companion
 APP_AUTHOR	:=	Zayr64
-APP_VERSION :=  0.2.7
+APP_VERSION :=  0.2.8
 
 TARGET		:=	botw-companion
 BUILD		:=	build
@@ -70,7 +70,7 @@ endif
 DEBUG ?= 0
 
 CFLAGS := -g -Wall -O2 -ffunction-sections \
-            $(ARCH) $(DEFINES) $(FREETYPE_CFLAGS) -DBOTW_COMPANION
+            $(ARCH) $(DEFINES) $(FREETYPE_CFLAGS) -DBOTW_COMPANION -DAPP_VERSION_TEXT=\"$(APP_VERSION)\"
 
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 

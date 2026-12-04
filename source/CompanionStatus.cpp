@@ -33,8 +33,10 @@ const CompanionStatus::Status& CompanionStatus::Get()
     else if (shared.from == (live ? SaveShare::From::Live : SaveShare::From::Save))
         bytes = &shared.bytes;
     Compendium::SaveFile file;
-    if (bytes && !bytes->empty() && file.Load(bytes->data(), bytes->size()) &&
-        file.GetBool("FairyCountCheck", status.fairiesStopped))
+    const bool loaded = bytes && !bytes->empty() && file.Load(bytes->data(), bytes->size());
+    if (loaded)
+        status.hasRupees = file.GetS32("CurrentRupee", status.rupees);
+    if (loaded && file.GetBool("FairyCountCheck", status.fairiesStopped))
     {
         std::vector<Compendium::PouchItem> pouch(Compendium::PouchSize);
         const int count = file.ReadPouch(pouch.data(), Compendium::PouchSize);

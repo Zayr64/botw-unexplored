@@ -558,6 +558,11 @@ namespace
         using Localization::Text;
         const auto add = [&](const char* buttons, Text label, int keep = 1)
         {
+#ifdef BOTW_COMPANION
+            // A and B stay the longest when there is no room for every hint (0.2.8: A went first)
+            if (std::string(buttons) == "A" || std::string(buttons) == "B")
+                keep = std::max(keep, 2);
+#endif
             hints.push_back({buttons, Localization::Get(label), keep});
         };
 
@@ -1079,7 +1084,9 @@ void Map::Update()
 {
     if (m_Pad == nullptr) return;
 
-    Ui::Tick();
+#ifndef BOTW_COMPANION
+    Ui::Tick(); // the BotW Companion ticks in its main loop, on every section (0.2.8: the toasts of a tab waited here)
+#endif
 
     u64 buttonsPressed = padGetButtonsDown(m_Pad);
 
@@ -1101,12 +1108,16 @@ void Map::Update()
     // Get the stick position between -1.0f and 1.0f, instead of -32767 and 32767
     glm::vec2 stickRPosition = glm::vec2((float)analog_stick_r.x / (float)JOYSTICK_MAX, (float)analog_stick_r.y / (float)JOYSTICK_MAX);
 
+    // A dialog (no save, the game open without a copy) takes the buttons: nothing moves behind it (0.2.8: the
+    // sticks, the zoom, X, a touch and the legend did).
+    const bool modalDialogOpen = ModalDialogOpen();
+
     float deadzone = 0.1f;
-    if (!imageViewerWasOpen && fabs(stickRPosition.y) >= deadzone)
+    if (!imageViewerWasOpen && !modalDialogOpen && fabs(stickRPosition.y) >= deadzone)
         m_Zoom *= 1.0f + zoomAmount * stickRPosition.y;
 
     // Reset zoom if pressing L or R stick
-    if (!imageViewerWasOpen && (buttonsPressed & HidNpadButton_StickL))
+    if (!imageViewerWasOpen && !modalDialogOpen && (buttonsPressed & HidNpadButton_StickL))
     {
         m_Zoom = m_DefaultZoom;
         m_CameraPosition = HasPlayerPosition() ? PlayerMapPosition() : glm::vec2(0.0f, 0.0f);
@@ -1123,10 +1134,8 @@ void Map::Update()
     }
 #endif
 
-    const bool modalDialogOpen = ModalDialogOpen();
-
     // zayr7: X only opens and closes the legend; an open card or Korok hint gives way to it
-    if (!imageViewerWasOpen && (buttonsPressed & HidNpadButton_X) && !m_NoSavefileDialog->m_IsOpen)
+    if (!imageViewerWasOpen && (buttonsPressed & HidNpadButton_X) && !modalDialogOpen)
     {
         if (m_Legend->m_IsOpen)
             m_Legend->m_IsOpen = false;
@@ -1201,7 +1210,7 @@ void Map::Update()
     glm::vec2 stickLPosition = glm::vec2((float)analog_stick_l.x / (float)JOYSTICK_MAX, (float)analog_stick_l.y / (float)JOYSTICK_MAX);
 
     float distanceToCenter = glm::distance(stickLPosition, glm::vec2(0.0f, 0.0f));
-    if (!imageViewerWasOpen && distanceToCenter >= deadzone)
+    if (!imageViewerWasOpen && !modalDialogOpen && distanceToCenter >= deadzone)
     {
         m_CameraPosition += stickLPosition * (analogStickMovementSpeed / m_Zoom);
         m_HasTargetCameraPosition = false;
@@ -1252,8 +1261,15 @@ void Map::Update()
     // its key in the legend, where up and down had to go around the columns to it)
     else if (!imageViewerWasOpen && !modalDialogOpen && SavefileIO::LoadedSavefile && (buttonsPressed & HidNpadButton_ZR))
     {
-        const bool on = m_Legend->m_Buttons[IconButton::HeroPath]->Click(m_Legend);
-        Ui::Toast(Localization::Get(on ? Localization::Text::HeroPathOn : Localization::Text::HeroPathOff));
+        // Nothing to draw (a save without its tracker files, or the game open with no copy of the path): until 0.2.8 it
+        // said "on" all the same.
+        if (SavefileIO::GetHeroPath().segments.empty())
+            Ui::Toast(Localization::Get(Localization::Text::HeroPathNone));
+        else
+        {
+            const bool on = m_Legend->m_Buttons[IconButton::HeroPath]->Click(m_Legend);
+            Ui::Toast(Localization::Get(on ? Localization::Text::HeroPathOn : Localization::Text::HeroPathOff));
+        }
     }
 #else
     // ZR/ZL/R open the card of the object they pick, so they also work with a card or the legend open.
@@ -1324,7 +1340,7 @@ void Map::Update()
                 const bool onObjectCard = m_ObjectInfo->m_IsOpen && m_ObjectInfo->IsPositionOn(uiTouch);
                 const bool onFooter = uiTouch.y < Ui::Bottom() + Ui::FooterHeight;
 
-                if (state.count == 1 && !onDialog && !onFooter)
+                if (state.count == 1 && !onDialog && !onFooter && !modalDialogOpen)
                 {
                     m_HasTargetCameraPosition = false;
                     m_CursorFollowsTarget = false;
@@ -1357,7 +1373,7 @@ void Map::Update()
     ClampCamera();
     UpdateViewMatrix();
 
-    if (m_Legend->m_IsOpen)
+    if (m_Legend->m_IsOpen && !modalDialogOpen)
         m_Legend->Update();
 
     if (m_NoSavefileDialog->m_IsOpen)
@@ -1892,10 +1908,15 @@ void Map::Sync()
     std::vector<bool> lynelsBefore;
     for (int i = 0; i < Data::LynelsCount; ++i)
         lynelsBefore.push_back(m_Lynels[i].m_Found);
+    // The card of a quest in progress closes when the quest has ended in the game (0.2.8: it turned into "Not taken
+    // yet", with the ring where the marker was)
+    const int stepBefore = m_ObjectInfo->m_IsOpen ? m_ObjectInfo->QuestStep() : -1;
     if (!SavefileIO::LoadGamesave(m_LoadMasterMode, false, true))
         return;
     m_LoadMasterMode = SavefileIO::MasterModeFileLoaded;
     UpdateMapObjects(false);
+    if (stepBefore >= 0 && m_ObjectInfo->m_IsOpen && m_ObjectInfo->QuestStep() < 0)
+        m_ObjectInfo->SetOpen(false);
 
     if (SavefileIO::GameIsRunning && !SavefileIO::LiveSynced)
     {

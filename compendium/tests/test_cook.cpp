@@ -246,6 +246,18 @@ namespace
         const CookResult expected = Cook(data, pot, 5);
         Check(sale->potCount == 1 && sale->pots[0].price == expected.price && sale->partsLeft == 5,
               "one critter cooks four talons; five are left: " + std::to_string(sale->potCount) + " pots");
+        Check(sale->partsLeftKinds == 1 && sale->partsLeftList[0].item == talon->hash &&
+                  sale->partsLeftList[0].count == 5 && sale->partsLeftList[0].price == sale->partsLeftRaw,
+              "the five talons left, by kind");
+
+        // Food is counted apart from the pots and the parts
+        StockItem withFood[3] = {free[0], free[1], StockItem()};
+        withFood[2].hash = apple->hash;
+        withFood[2].count = 7;
+        PlanSale(data, withFood, 3, 60, *sale);
+        Check(sale->foodItems == 7 && sale->foodTotal == 7 * apple->sellingPrice && sale->potCount == 1 &&
+                  sale->rawCount == 0,
+              "seven apples counted apart: " + std::to_string(sale->foodTotal));
 
         // A critter that makes yellow hearts stays out of the pots when the plan is asked to keep it.
         const Actor* lizard = data.FindActorByDisplayName("Hearty Lizard");

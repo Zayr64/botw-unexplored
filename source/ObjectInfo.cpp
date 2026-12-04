@@ -245,8 +245,7 @@ void ObjectInfo::Render()
                             Ui::CardText, Ui::Colors::Text);
     if (m_Quest != nullptr && questStep < 0 && !m_Quest->description.empty())
         top = Ui::Paragraph(top - 4.0f, m_Quest->description, Ui::CardSmall, Ui::Colors::TextDim);
-    m_LastBottom = top;
-    Ui::CardEnd(mark, top);
+    m_LastBottom = Ui::CardEnd(mark, top);
 
 #ifndef BOTW_COMPANION
     // The BotW Companion shows no coordinates: the user follows the map (03/12)
@@ -264,6 +263,13 @@ bool ObjectInfo::IsPositionOn(const glm::vec2& position) const
 {
     return position.x >= Ui::Left() && position.x <= Ui::Left() + Ui::PanelWidth &&
            position.y >= Ui::CardBottom(m_LastBottom) && position.y <= Ui::Top();
+}
+
+int ObjectInfo::QuestStep() const
+{
+    if (m_Quest == nullptr)
+        return -1;
+    return QuestMap::CurrentStep(*m_Quest, [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); });
 }
 
 glm::vec2 ObjectInfo::GetMapPosition() const

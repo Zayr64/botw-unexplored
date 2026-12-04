@@ -2,7 +2,8 @@
 
 #include "BloodMoon.h"
 
-// BotW Companion: what changes while playing and fits in the header (01/12): the next Blood Moon and the fairies.
+// BotW Companion: what changes while playing and fits in the header (01/12): the next Blood Moon, the fairies and,
+// until a tab has read the save, the rupees.
 //
 // The fairies, from the game's files and code and the zeldaret/botw decomp: with the flag FairyCountCheck on, the
 // automatic placement of insects makes no fairy (event flow AutoPlacement_Insect), and neither do the objects of the map
@@ -20,6 +21,8 @@ namespace CompanionStatus
         bool hasFairies = false;     // the pouch and the flag could be read
         int fairies = 0;             // in the pouch
         bool fairiesStopped = false; // FairyCountCheck: no more appear until some are used (for the log)
+        bool hasRupees = false;
+        int rupees = 0; // CurrentRupee, for the header until a tab has read the save (0.2.8)
     };
 
     // Of what the map shows (SavefileIO and SaveShare); worked out again only after another read.

@@ -72,7 +72,7 @@ void KorokDialog::Render()
 #endif
 
     m_LastBottom = Ui::Paragraph(top, m_Text, Ui::KorokText, Ui::Colors::Text);
-    Ui::CardEnd(mark, m_LastBottom);
+    m_LastBottom = Ui::CardEnd(mark, m_LastBottom);
 #ifndef BOTW_COMPANION
     // The BotW Companion shows no coordinates: the user follows the map (03/12)
     Ui::Coordinates(mapPosition);

@@ -29,6 +29,8 @@ namespace CompendiumSection
     // brief text when there is no room for the long one).
     void Frame(int section, u64 down, u64 held, const std::string& mapSource, const std::string& mapSourceBrief,
                const glm::vec3& mapDot, bool mapHasDot);
+    // The map's toast, to draw over the tab of this frame (the map draws its own).
+    void Toast(const std::string& text, bool warning);
     // After the frame is on the screen: the slow work it asked for (reading the save, cooking).
     void AfterFrame(int section);
 

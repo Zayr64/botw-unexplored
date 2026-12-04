@@ -43,11 +43,16 @@ namespace Compendium
         int32_t cookedRawTotal = 0;
         int partsLeft = 0;          // free monster parts with no critter to cook them with
         int32_t partsLeftRaw = 0;
+        int partsLeftKinds = 0;
+        RawSale partsLeftList[MaxRawSales]; // those parts by kind, sold as they are, most valuable first
         int rawCount = 0;
         RawSale raw[MaxRawSales];   // free items best sold as they are, most valuable first
         int32_t rawTotal = 0;
         int keptCount = 0;
         RawSale kept[MaxKeptCritters]; // free critters left out of the pots (`keepPrized`); not in any total
+        // Free food (fruit, mushrooms, meat, fish, herbs...): no elixir takes it, so it sells as it is
+        int foodItems = 0;
+        int32_t foodTotal = 0;
     };
 
     // A critter whose dishes give yellow hearts or extra stamina.

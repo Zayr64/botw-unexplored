@@ -148,6 +148,7 @@ namespace
         "Section", // HintSection
         "Hero's Path on", // HeroPathOn
         "Hero's Path off", // HeroPathOff
+        "No Hero's Path to show", // HeroPathNone
     };
 
     static_assert(sizeof(english) / sizeof(english[0]) == static_cast<size_t>(Localization::Text::Count), "English strings are incomplete");

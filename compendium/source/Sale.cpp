@@ -12,6 +12,22 @@ namespace Compendium
             int32_t count = 0;
         };
 
+        // The most rupees first.
+        void SortSales(RawSale* sales, int n)
+        {
+            for (int i = 1; i < n; i++)
+            {
+                RawSale tmp = sales[i];
+                int j = i - 1;
+                while (j >= 0 && sales[j].price < tmp.price)
+                {
+                    sales[j + 1] = sales[j];
+                    j--;
+                }
+                sales[j + 1] = tmp;
+            }
+        }
+
         // Most valuable first.
         void SortByPrice(Kind* kinds, int n)
         {
@@ -84,6 +100,11 @@ namespace Compendium
                 critters[critterKinds].count = free[i].count;
                 critterKinds++;
             }
+            else if (!a->HasTag(Tags::CookInsect()) && !a->HasTag(Tags::CookEnemy()))
+            {
+                out.foodItems += free[i].count;
+                out.foodTotal += free[i].count * a->sellingPrice;
+            }
         }
         SortByPrice(parts, partKinds);
         SortByPrice(critters, critterKinds);
@@ -124,19 +145,17 @@ namespace Compendium
         {
             out.partsLeft += parts[q].count;
             out.partsLeftRaw += parts[q].count * parts[q].actor->sellingPrice;
+            if (parts[q].count > 0 && out.partsLeftKinds < MaxRawSales)
+            {
+                RawSale& r = out.partsLeftList[out.partsLeftKinds++];
+                r.item = parts[q].actor->hash;
+                r.count = parts[q].count;
+                r.price = parts[q].count * parts[q].actor->sellingPrice;
+            }
         }
+        SortSales(out.partsLeftList, out.partsLeftKinds);
 
         // Raw sales, most valuable first.
-        for (int i = 1; i < out.rawCount; i++)
-        {
-            RawSale tmp = out.raw[i];
-            int j = i - 1;
-            while (j >= 0 && out.raw[j].price < tmp.price)
-            {
-                out.raw[j + 1] = out.raw[j];
-                j--;
-            }
-            out.raw[j + 1] = tmp;
-        }
+        SortSales(out.raw, out.rawCount);
     }
 }

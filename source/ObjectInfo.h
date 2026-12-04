@@ -20,6 +20,8 @@ public:
     void Render();
     bool IsPositionOn(const glm::vec2& position) const;
     glm::vec2 GetMapPosition() const;
+    // A quest's step in progress as the save says now, -1 when not taken or done (or not a quest)
+    int QuestStep() const;
     ~ObjectInfo();
 
     bool m_IsOpen = false;

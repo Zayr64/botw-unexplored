@@ -29,6 +29,9 @@ namespace SaveSource
         uint32_t saveTime = 0; // caption.sav time (seconds since 1970, as the game writes it), 0 if unknown
         int slot = -1;
         bool gameRunning = false;
+        // The save is of Normal Mode: the console's slots and the copies on the SD card always are; the game's memory
+        // is when the map has read that it runs Normal Mode (the BotW Companion; the BotW Compendium does not know).
+        bool normalMode = false;
         std::string message;     // why nothing could be read, for the screen and the log
         std::string liveMessage; // with the game running: why its memory could not be read (a copy is used instead)
     };

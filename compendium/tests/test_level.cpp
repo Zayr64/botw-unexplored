@@ -40,6 +40,7 @@ int main()
         "LEVELFLAG 40980032 Enemy_Assassin_Senior 42c80000 10\n"
         "LEVELFLAG 6ecd67f2 Enemy_GanonBeast 44480000 10\n"
         "LEVELFLAG 61e9c3d2 Priest_Boss_Normal 43fa0000 10\n"
+        "LEVELFLAG 60057b96 Enemy_Bokoblin_Gold 41c80000 10\n"
         "LEVELSPECIES Bokoblin 1 Enemy_Bokoblin_Senior 00000000\n"
         // 4, 16, 32 and 48; 11, 37, 65, 65 and 69: the values of the game
         "LEVELSPECIES BokoblinSeries 4 Enemy_Bokoblin_Junior 40800000 Enemy_Bokoblin_Middle 41800000 "
@@ -49,7 +50,9 @@ int main()
     static LevelData data;
     char error[128] = {};
     assert(data.Load(text, sizeof(text) - 1, error, sizeof(error)));
-    assert(data.flagCount == 5);
+    assert(data.flagCount == 6);
+    assert(MasterModeOnly("Enemy_Bokoblin_Gold") && MasterModeOnly("Enemy_Lynel_Gold"));
+    assert(!MasterModeOnly("Enemy_Bokoblin_Senior") && !MasterModeOnly("Enemy_Golem_Little") && !MasterModeOnly("_Gold"));
     assert(data.flags[0].max == 10 && data.flags[1].max == 10);
     assert(data.flags[2].max == 1 && data.flags[3].max == 1 && data.flags[4].max == 1);
     assert(data.flags[2].flag == Crc32("Defeated_Enemy_Assassin_Senior_Num"));
@@ -73,12 +76,18 @@ int main()
     assert(save.Load(bytes.data(), bytes.size()));
 
     static LevelPlan plan;
-    PlanLevel(data, save, plan);
+    PlanLevel(data, save, plan, true);
     assert(plan.flags[1].kills == 4 && plan.flags[2].kills == 1 && plan.flags[3].kills == 1 && plan.flags[4].kills == 0);
     assert(plan.points == 4 * 50.0f + 100.0f + 800.0f);
-    // With every counter full: 10 Bokoblins and Moldugas, each boss once
+    // With every counter full: 10 Bokoblins and Moldugas, each boss once; in Normal Mode, no golden Bokoblin
     assert(plan.maxPoints == 10 * 15.0f + 10 * 50.0f + 100.0f + 800.0f + 500.0f);
     assert(plan.defeatedKinds == 3);
+    assert(plan.kinds == 5 && !plan.flags[5].counts && plan.flags[0].counts);
+    // Mode not known (or Master Mode): the golden one counts
+    static LevelPlan anyMode;
+    PlanLevel(data, save, anyMode);
+    assert(anyMode.kinds == 6 && anyMode.flags[5].counts && anyMode.points == plan.points);
+    assert(anyMode.maxPoints == plan.maxPoints + 10 * 25.0f);
 
     // 1,100 points make level 15.4: above 4 and not above 16, the second rank (until 01/12 the first was shown)
     assert(plan.enemyLevel > 15.3f && plan.enemyLevel < 15.5f);

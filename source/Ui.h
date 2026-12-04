@@ -108,6 +108,8 @@ namespace Ui
     // A message above the bottom bar for a few seconds.
     void Toast(const std::string& text, bool warning = false);
     void DrawToast();
+    // The toast being shown (false when none): the BotW Companion draws it over its tabs too.
+    bool CurrentToast(std::string& text, bool& warning);
 
     // Left panel and the common parts of a card.
     float PanelLeft();   // x of the content
@@ -124,9 +126,10 @@ namespace Ui
     // A picture in a box at the left of the panel: a chest's item, as in the game's pouch.
     float CardPicture(TexturedQuad* picture, float top);
     // A card's background. CardBegin draws the column, or marks where the block goes; CardEnd, given where the content
-    // ended, puts the block under what was drawn since the mark (its height is known only then).
+    // ended, puts the block under what was drawn since the mark (its height is known only then). The header's line
+    // comes with a body only: without one the block ends under the header, at the bottom CardEnd returns.
     size_t CardBegin();
-    void CardEnd(size_t mark, float contentBottom);
+    float CardEnd(size_t mark, float contentBottom);
     // The bottom of a card whose content ends at `contentBottom`: touches above it are on the card.
     float CardBottom(float contentBottom);
     // How far down a card's content can go: to the coordinates of the column, or to a little over the bottom bar.

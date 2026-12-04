@@ -26,13 +26,14 @@ void SaveShare::SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime,
     s_Shared.profile = profile;
 }
 
-void SaveShare::SetLive(std::vector<uint8_t> bytes, const std::string& profile)
+void SaveShare::SetLive(std::vector<uint8_t> bytes, const std::string& profile, bool masterMode)
 {
     s_Shared = Shared();
     ++s_Generation;
     s_Shared.from = From::Live;
     s_Shared.bytes = std::move(bytes);
     s_Shared.profile = profile;
+    s_Shared.masterMode = masterMode;
 }
 
 void SaveShare::SetLiveFailed(const std::string& message, const std::string& profile)
