@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Builds cook-data.txt, the cooking data the app reads from the SD card, from a dump of the game (1.6.0).
+"""Builds cook-data.txt, the cooking data the app reads from the SD card, from a dump of the game (the file on the
+console is made from 1.9.0).
 
 The data is the game's own (ActorInfo, Cooking/CookData, English names), so the output never goes into this
-repository: it is generated on the PC from the user's dump and copied to the SD card.
+repository: it is generated on the PC from the user's dump, outside the clone, and copied to the SD card.
 
-Usage: python gen_cook_data.py <romfs folder> <output file> [<dlc romfs folder>]
+Usage: python gen_cook_data.py <romfs folder> <output file> [<dlc romfs folder>] [--quests-consume <tsv>]
 With the Expansion Pass's folder, the armor view also knows its chests and shrines (armor_sources.py).
+--quests-consume: what the side quests take away, for the Reserve (a curation kept outside this repository: it names
+quests); without it the file has no QUEST lines, and a warning says so (until 0.2.12 it was read, silently, from the
+output's folder). The last line is "END <the number of lines before it>" (0.2.12).
 Needs oead (pip install oead).
 """
 import struct
@@ -86,8 +90,18 @@ def msbt_names(data):
 
 
 def main():
-    romfs, out_path = Path(sys.argv[1]), Path(sys.argv[2])
-    dlc = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    args = sys.argv[1:]
+    consume = None
+    if "--quests-consume" in args:
+        at = args.index("--quests-consume")
+        consume = Path(args[at + 1])
+        del args[at:at + 2]
+        if not consume.exists():
+            sys.exit("no such file: %s" % consume)
+    else:
+        print("warning: no --quests-consume <tsv>: the Reserve will not count what side quests take", file=sys.stderr)
+    romfs, out_path = Path(args[0]), Path(args[1])
+    dlc = Path(args[2]) if len(args) > 2 else None
     messages = {}  # every message file of the English text, for armor_sources.py
     info = oead.byml.from_binary(oead.yaz0.decompress((romfs / "Actor/ActorInfo.product.sbyml").read_bytes()))
     boot = oead.Sarc((romfs / "Pack/Bootup.pack").read_bytes())
@@ -187,7 +201,7 @@ def main():
     for t in COOK_TAGS:
         lines.append("TAG %08x %s" % (crc(t), t))
 
-    reserve_lines(info, romfs, names, {l.split(" ")[2] for l in lines if l.startswith("ACTOR ")}, out_path.parent, lines)
+    reserve_lines(info, romfs, names, {l.split(" ")[2] for l in lines if l.startswith("ACTOR ")}, consume, lines)
     level_lines(boot, names, lines)
     armor_source_lines(romfs, dlc, {str(a["name"]): a for a in info["Actors"]}, names,
                        lambda path: msbt_names(messages[path]) if path in messages else {}, lines)
@@ -297,7 +311,7 @@ def level_lines(boot, names, lines):
             label(str(a["name"]))
 
 
-def reserve_lines(info, romfs, names, cook_actors, folder, lines):
+def reserve_lines(info, romfs, names, cook_actors, consume, lines):
     by_name = {str(a["name"]): a for a in info["Actors"]}
     sold, crafted = scan_shops(romfs)
     sold |= shop_stands(romfs)
@@ -349,11 +363,10 @@ def reserve_lines(info, romfs, names, cook_actors, folder, lines):
         if name in names:
             lines.append("LABEL %08x %s" % (crc(name), names[name]))
 
-    # Side quests that take items away. The list is kept next to the output (it names quests: spoilers), as
-    # tab-separated lines: finish flag, quest title, item actor, count ("?" when the game's text gives none).
-    quests = folder / "quests-consume.tsv"
-    if quests.exists():
-        for row in quests.read_text(encoding="utf-8").splitlines():
+    # Side quests that take items away. The list (--quests-consume) is kept outside this repository (it names quests),
+    # as tab-separated lines: finish flag, quest title, item actor, count ("?" when the game's text gives none).
+    if consume:
+        for row in consume.read_text(encoding="utf-8").splitlines():
             if not row.strip() or row.startswith("#"):
                 continue
             flag, title, item, count = row.split("\t")

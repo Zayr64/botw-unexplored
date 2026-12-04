@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Makes quests.txt for BotW Unexplored: where each quest is taken, with its name and description, and its steps.
 
-    python3 tools/gen_quests.py <romfs> [<dlc romfs>] [--rewards <rewards.tsv>] > quests.txt
+    python3 tools/gen_quests.py <romfs> <dlc romfs> --rewards <rewards.tsv> > <outside the clone>/quests.txt
 
-The data comes from the game's own files (a dump of version 1.6.0), so the output goes to the SD card only
-(sdmc:/switch/botw-unexplored/quests.txt) and never into this repository. No dependencies: the formats are read by
-tools/nxfmt.py.
+The data comes from the game's own files (a dump; the files on the console are made from 1.9.0), so the output goes
+to the SD card only (sdmc:/switch/botw-unexplored/quests.txt) and never into this repository. No dependencies: the
+formats are read by tools/nxfmt.py. Without the Expansion Pass's folder the givers of its quests are not found;
+without --rewards (a curation kept outside this repository, it names items) the quests go without their reward, and
+a warning says so.
 
 - The quests: Pack/TitleBG.pack -> Quest/QuestProduct.sbquestpack. Type Mini is a side quest, Sub a shrine quest,
   Main a main quest (the app shows a main quest only while it is in progress: the story leads to them). The flags:
@@ -103,6 +105,8 @@ def main():
         at = args.index("--rewards")
         rewards = read_rewards(args[at + 1])
         del args[at:at + 2]
+    else:
+        print("warning: no --rewards <rewards.tsv>: the quests are written without their reward", file=sys.stderr)
     romfs = pathlib.Path(args[0])
     dlc = pathlib.Path(args[1]) if len(args) > 1 else None
     title = nxfmt.sarc((romfs / "Pack/TitleBG.pack").read_bytes())

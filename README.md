@@ -108,22 +108,43 @@ loading them in the background as the map moves. The chunks are not distributed 
 
 ## Quests on the map (optional)
 
-`tools/gen_quests.py` reads a dump of the game (version 1.6.0, and the Expansion Pass for its quests) and writes the
-file the app looks for:
+`tools/gen_quests.py` reads a dump of the game (the files on the console are made from version 1.9.0, with the
+Expansion Pass for its quests) and writes the file the app looks for. Write it outside the clone: it holds the game's
+text, and this repository is public.
 
 ```bash
-python3 tools/gen_quests.py <romfs> [<dlc romfs>] > quests.txt
+python3 tools/gen_quests.py <romfs> <dlc romfs> --rewards <rewards.tsv> > ~/botw-sd/quests.txt
 ```
 
+`--rewards` is what each side quest gives (`<CRC32 of its start flag>\t<reward>` lines, a curation kept outside this
+repository); without it the quests go without their reward, and the script says so. Without the Expansion Pass's
+folder the givers of its quests are not found.
+
 Copy it to `sdmc:/switch/botw-unexplored/quests.txt`. It holds where each quest is taken (its giver as placed in the
-world's map units; failing that, its place or the first marker of its steps), the flags that tell whether it was
-taken, is done or can be taken yet, and its English name, place and description. Since version 2 (zayr27) it also
-holds the main quests and the steps of every quest: the flag each step sets when the quest reaches it (the step a
-quest is at is the last one set), where the game's markers point meanwhile (those of the next step: a step's own
-markers lead to it), and the quest log's text for it.
-Releases before zayr27 read only version 1 files. It comes from the game's files, so
-it is not distributed with the app. `tools/nxfmt.py` reads the formats (Yaz0, SARC, BYML, MSBT) with no
-dependencies.
+world's map units; failing that, its place, the first marker of its steps or the first actor they point to), the flags
+that tell whether it was taken, is done or can be taken yet, and its English name, place and description. Since
+version 2 (zayr27) it also holds the main quests and the steps of every quest: the flag each step sets when the quest
+reaches it (the step a quest is at is the last one set), where the game's markers point meanwhile (those of the next
+step: a step's own markers lead to it), and the quest log's text for it; since version 3 (Companion 0.2.5), who gives
+the quest and its reward. Releases before zayr27 read only version 1 files; from Companion 0.2.12 a later version is
+read as version 3. It comes from the game's files, so it is not distributed with the app. `tools/nxfmt.py` reads the
+formats (Yaz0, SARC, BYML, MSBT) with no dependencies.
+
+## The BotW Companion's data files (optional)
+
+Made the same way, from the dump, outside the clone (`oead` for the cooking data: `pip install oead`):
+
+```bash
+python3 tools/gen_shrine_texts.py <romfs> > ~/botw-sd/shrines.txt
+python3 compendium/tools/gen_cook_data.py <romfs> ~/botw-sd/cook-data.txt <dlc romfs> --quests-consume <quests-consume.tsv>
+```
+
+`shrines.txt` goes to `sdmc:/switch/botw-companion/` (the name and trial of each shrine), `cook-data.txt` to
+`sdmc:/switch/botw-compendium/` (cooking, armor, the Reserve and the EXP tab). `--quests-consume` is what the side
+quests take away, for the Reserve (a curation kept outside this repository); without it the Reserve leaves them out,
+and the script says so. From 0.2.12 the last line of `quests.txt`, `shrines.txt` and `cook-data.txt` is
+`END <the number of lines before it>`: the app refuses a file whose count does not match (cut on its way to the card)
+and reads one without it as a file of before; `log.txt` says which.
 
 ## Sharper icons (optional)
 
