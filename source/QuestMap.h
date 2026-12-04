@@ -84,6 +84,12 @@ namespace QuestMap
     // no marker in the game (the map then shows where the quest was taken).
     std::vector<Marker> ActiveMarkers(const Entry& entry, int step, const std::function<bool(uint32_t)>& isSet);
 
+    // Whether a quest not taken can be taken now: it waits for nothing, or its flag is set. 14 quests of the Expansion
+    // Pass wait for HasAoCVer2 or HasAoCVer3, flags the game sets while it runs, with the DLC, and never saves: with
+    // the game closed they would wait for good, so they count as set when the game has the Expansion Pass (0.2.12).
+    bool CanBeTaken(const Entry& entry, const std::function<bool(uint32_t)>& isSet, bool expansionPass);
+    bool IsExpansionPassVersionFlag(uint32_t hash);
+
     // Whether a quest is done: its last flag, or a step that ends it (version 1 files: the last flag only).
     bool IsDone(const Entry& entry, const std::function<bool(uint32_t)>& isSet);
 

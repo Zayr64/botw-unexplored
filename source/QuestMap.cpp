@@ -224,6 +224,18 @@ int QuestMap::CurrentStep(const Entry& entry, const std::function<bool(uint32_t)
     return entry.steps[current].ends ? -1 : current;
 }
 
+bool QuestMap::IsExpansionPassVersionFlag(uint32_t hash)
+{
+    return hash == 0x7609de2cu   // CRC32 of HasAoCVer2: The Master Trials
+           || hash == 0x010eeebau; // CRC32 of HasAoCVer3: The Champions' Ballad
+}
+
+bool QuestMap::CanBeTaken(const Entry& entry, const std::function<bool(uint32_t)>& isSet, bool expansionPass)
+{
+    return entry.requiresHash == 0 || isSet(entry.requiresHash) ||
+           (expansionPass && IsExpansionPassVersionFlag(entry.requiresHash));
+}
+
 bool QuestMap::IsDone(const Entry& entry, const std::function<bool(uint32_t)>& isSet)
 {
     if (entry.finishHash != 0 && isSet(entry.finishHash))

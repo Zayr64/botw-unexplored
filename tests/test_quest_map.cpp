@@ -133,6 +133,32 @@ int main()
     for (size_t cut = 0; cut <= ended.size(); ++cut)
         QuestMap::Parse(ended.substr(0, cut), v3Entries);
 
+    // Whether a quest can be taken: its dependency flag; the Expansion Pass's version flags, never in a save, count as
+    // set with the Expansion Pass (0.2.12)
+    const auto crc32 = [](const char* text) {
+        uint32_t crc = 0xFFFFFFFFu;
+        for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); *p; p++)
+        {
+            crc ^= *p;
+            for (int k = 0; k < 8; k++)
+                crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+        }
+        return ~crc;
+    };
+    assert(QuestMap::IsExpansionPassVersionFlag(crc32("HasAoCVer2")) &&
+           QuestMap::IsExpansionPassVersionFlag(crc32("HasAoCVer3")) &&
+           !QuestMap::IsExpansionPassVersionFlag(crc32("HasAoCVer1")) && !QuestMap::IsExpansionPassVersionFlag(0));
+    QuestMap::Entry dlcQuest;
+    dlcQuest.dlc = true;
+    dlcQuest.requiresHash = crc32("HasAoCVer3");
+    const auto none = [](uint32_t) { return false; };
+    assert(!QuestMap::CanBeTaken(dlcQuest, none, false) && QuestMap::CanBeTaken(dlcQuest, none, true));
+    dlcQuest.requiresHash = crc32("Water_Relic_Finish"); // another quest first: the save tells
+    assert(!QuestMap::CanBeTaken(dlcQuest, none, true));
+    assert(QuestMap::CanBeTaken(dlcQuest, [&](uint32_t hash) { return hash == crc32("Water_Relic_Finish"); }, false));
+    dlcQuest.requiresHash = 0;
+    assert(QuestMap::CanBeTaken(dlcQuest, none, false));
+
     // The step a quest is at: the last one whose flag is set, once taken; -1 when not taken, done or ended early
     std::set<uint32_t> set;
     const auto isSet = [&set](uint32_t hash) { return set.count(hash) > 0; };
@@ -162,14 +188,17 @@ int main()
     {
         assert(QuestMap::Load(path));
         const size_t count = QuestMap::Entries().size();
-        int regions = 0, steps = 0, mains = 0;
+        int regions = 0, steps = 0, mains = 0, versionWaits = 0;
         for (const QuestMap::Entry& entry : QuestMap::Entries())
         {
             regions += QuestMap::RegionOf(entry.startHash) >= 0;
             steps += static_cast<int>(entry.steps.size());
             mains += entry.main;
+            versionWaits += QuestMap::IsExpansionPassVersionFlag(entry.requiresHash);
+            assert(!QuestMap::IsExpansionPassVersionFlag(entry.requiresHash) || entry.dlc);
         }
-        std::printf("%s: %zu quests (%d main), %d steps, %d with a region\n", path, count, mains, steps, regions);
+        std::printf("%s: %zu quests (%d main), %d steps, %d with a region, %d waiting for a version of the DLC\n", path,
+                    count, mains, steps, regions, versionWaits);
         std::printf("%s: %s\n", path, QuestMap::LoadNote().c_str());
         assert(count > 100 && QuestMap::LoadedFile().version >= 3);
         if (const char* savePath = std::getenv("QUESTS_SAVE"))

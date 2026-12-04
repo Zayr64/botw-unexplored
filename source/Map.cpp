@@ -1019,8 +1019,8 @@ void Map::UpdateMapObjects(bool recenter)
     {
         const QuestMap::Entry& quest = quests[i];
         const bool taken = SavefileIO::IsProgressFlagSet(quest.startHash) || SavefileIO::IsProgressFlagSet(quest.finishHash);
-        const bool available = quest.requiresHash == 0 || SavefileIO::IsProgressFlagSet(quest.requiresHash);
         const bool exists = !quest.dlc || SavefileIO::HasExpansionPass();
+        const bool available = QuestMap::CanBeTaken(quest, isSet, SavefileIO::HasExpansionPass());
         const glm::vec2 position = glm::vec2(quest.x, -quest.z) * MapScale;
         m_Quests[i].m_Position = position;
         m_Quests[i].m_Found = taken;

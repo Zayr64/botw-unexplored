@@ -160,7 +160,8 @@ void ObjectInfo::Render()
     else if (m_Quest != nullptr)
     {
         // Not taken yet (the map only shows those); whether it can be taken now or waits for something first
-        const bool available = m_Quest->requiresHash == 0 || SavefileIO::IsProgressFlagSet(m_Quest->requiresHash);
+        const bool available = QuestMap::CanBeTaken(
+            *m_Quest, [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); }, SavefileIO::HasExpansionPass());
         top = available ? Ui::StatusRow(top, Localization::Get(Text::QuestNotTaken), Ui::Colors::Warn, false)
                         : Ui::StatusRow(top, Localization::Get(Text::QuestNotYet), Ui::Colors::TextDim, false);
         if (!m_Quest->location.empty())
