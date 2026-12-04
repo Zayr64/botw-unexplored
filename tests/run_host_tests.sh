@@ -101,6 +101,9 @@ python3 tests/test_data_mapping.py
 # The armor view of the Reserve (Armor.h), with made-up data.
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Icompendium/source compendium/tests/test_armor.cpp compendium/source/Armor.cpp compendium/source/Reserve.cpp compendium/source/CookData.cpp compendium/source/SaveFile.cpp -o /tmp/test_armor
 /tmp/test_armor
+# The Reserve (what to hold back for armor, the Ancient Oven and quests), on made-up-cook-data.txt and a save made in the test.
+"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Icompendium/source compendium/tests/test_reserve.cpp compendium/source/Reserve.cpp compendium/source/CookData.cpp compendium/source/SaveFile.cpp -o /tmp/test_reserve
+/tmp/test_reserve compendium/tests/made-up-cook-data.txt
 # The Dishes search and the Sell plan on a small made-up cook-data.txt (no game files), against values worked out by hand.
 "$compiler" -std=c++14 -Wall -Wextra -pedantic -ffp-contract=off "${sanitizers[@]}" -Icompendium/source compendium/tests/test_search_sale.cpp compendium/source/Cook.cpp compendium/source/CookData.cpp compendium/source/Search.cpp compendium/source/Sale.cpp -o /tmp/test_search_sale
 /tmp/test_search_sale compendium/tests/made-up-cook-data.txt
