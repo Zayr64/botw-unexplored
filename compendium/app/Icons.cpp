@@ -114,7 +114,12 @@ namespace Icons
 
     void Item(const std::string& actor, float x, float top, float size, const glm::vec4& tint)
     {
-        Queue(std::string(Folder) + "items/" + actor + ".png", x, top, size, tint);
+        Queue(ItemPath(actor), x, top, size, tint);
+    }
+
+    std::string ItemPath(const std::string& actor)
+    {
+        return std::string(Folder) + "items/" + actor + ".png";
     }
 
     void Ui(const std::string& name, float x, float top, float size, const glm::vec4& tint)

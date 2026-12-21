@@ -156,6 +156,9 @@ namespace Localization
         HeroPathOn,
         HeroPathOff,
         HeroPathNone,
+        HintNext,
+        HintSource,
+        HintFullMap,
         Count
     };
 

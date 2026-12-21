@@ -44,6 +44,10 @@ namespace Map
     void StepStack(int step); // the companion: +1/-1 through the icons over the one whose card is open
     // The camera to the place (world x, z) nearest Link, with its label in a toast; for the Reserve's armor view (A).
     void ShowPlace(const std::vector<glm::vec2>& worldPoints, const std::vector<std::string>& labels);
+#ifdef BOTW_COMPANION
+    // The places of a material alone on the map, from the Reserve (A, 0.2.15), the nearest to Link in the middle.
+    void ShowMaterial(uint32_t item, const std::string& name, const std::string& amount, const std::string& picture);
+#endif
     void ClampCursorToViewport();
 
     // Reads the progress again: from the running game (opened from the Album) or from the save.

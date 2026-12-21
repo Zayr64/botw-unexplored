@@ -376,6 +376,13 @@ int main()
                 section = 0;
                 Map::ShowPlace(places, placeLabels);
             }
+            // A on a material of the Reserve: to the map, with its places alone (0.2.15)
+            CompendiumSection::MaterialRequest material;
+            if (CompendiumSection::TakeMaterialRequest(material))
+            {
+                section = 0;
+                Map::ShowMaterial(material.item, material.name, material.amount, material.picture);
+            }
         }
 #else
         // Update

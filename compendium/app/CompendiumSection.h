@@ -47,4 +47,14 @@ namespace CompendiumSection
     // A on a piece of the Reserve's armor view (0.2.2): the places (world x, z) where it is got and what each is, for the
     // map to show the one nearest Link. True once per press.
     bool TakeMapRequest(std::vector<glm::vec2>& worldPoints, std::vector<std::string>& labels);
+
+    // A on a material of the Reserve (0.2.15): the material, for the map to show where it is found. True once per press.
+    struct MaterialRequest
+    {
+        uint32_t item = 0;
+        std::string name;
+        std::string amount;  // "7/94", or "+12" when it is enough
+        std::string picture; // the path of its icon
+    };
+    bool TakeMaterialRequest(MaterialRequest& request);
 }

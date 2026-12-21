@@ -81,6 +81,8 @@ fi
 /tmp/test_boss_types
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_hinox_weapons.cpp source/HinoxWeaponsData.cpp source/BossTypesData.cpp -o /tmp/test_hinox_weapons
 /tmp/test_hinox_weapons
+"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_material_places.cpp source/MaterialPlaces.cpp source/MaterialPlacesData.cpp -o /tmp/test_material_places
+/tmp/test_material_places
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_lynels.cpp source/LynelData.cpp source/ShrineFlags.cpp -o /tmp/test_lynels
 /tmp/test_lynels
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_chests.cpp source/ChestData.cpp source/ChestOwnedData.cpp source/ChestNotesData.cpp source/ChestActorData.cpp -o /tmp/test_chests

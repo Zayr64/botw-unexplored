@@ -34,6 +34,9 @@
 #include "CompanionStatus.h"
 #endif
 #include "Icons.h"
+#ifdef BOTW_COMPANION
+#include "MaterialPlaces.h"
+#endif
 #include "Reserve.h"
 #include "Sale.h"
 #include "SaveFile.h"
@@ -99,6 +102,8 @@ namespace
     // A on a piece of the armor view: the places where it is got, for the map (CompendiumSection::TakeMapRequest)
     std::vector<glm::vec2> g_placeRequest;
     std::vector<std::string> g_placeLabels;
+    // A on a material of the Reserve: where it is found (CompendiumSection::TakeMaterialRequest)
+    CompendiumSection::MaterialRequest g_materialRequest;
     // The map's toast over the tab of this frame (CompendiumSection::Toast)
     std::string g_toast;
     bool g_toastWarning = false;
@@ -905,6 +910,9 @@ namespace
 
     std::string DishToggleHint(const App& app);
     bool ArmorOnMap(const App& app);
+#ifdef BOTW_COMPANION
+    bool ReserveOnMap(const App& app);
+#endif
 
     // What the buttons do right now: only the ones that do something on this tab and on the selected row.
     std::vector<Hint> Hints(const App& app)
@@ -936,6 +944,8 @@ namespace
             }
             else if (app.tab != 3 && app.tab != 2)
                 hints.push_back({"X", "other needs", 3, app.countHidden ? 1 : 0});
+            if (app.tab == 1 && ReserveOnMap(app))
+                hints.push_back({"A", "show on map", 3});
             if (app.loaded.gameRunning)
                 hints.push_back({"-", "sync", 1}); // as on the map: only with the game running behind the app
 #else
@@ -1623,6 +1633,46 @@ namespace
             RoundRect(x, top, std::max(8.0f, w * part), 8, 4, glm::vec4(GoalBarColor(it), 1.0f));
     }
 
+#ifdef BOTW_COMPANION
+    // The sources of a material on the map, as "Ore deposits 1,932 · Taluses 40"; empty when it has no place there.
+    std::string SourcesText(uint32_t item)
+    {
+        const Data::MaterialSource* first = nullptr;
+        const int count = Data::SourcesOf(item, first);
+        std::string text;
+        for (int i = 0; i < count; i++)
+        {
+            const Data::PlaceGroup& group = Data::PlaceGroups[first[i].group];
+            text += (i > 0 ? " \xC2\xB7 " : "") + std::string(group.label);
+            if (group.kind == Data::PlaceKind::Points)
+                text += " " + Number(group.count);
+        }
+        return text;
+    }
+
+    // Whether A has somewhere to go: a material with a place on the map.
+    bool ReserveOnMap(const App& app)
+    {
+        const std::vector<ReserveItem> items = ReserveItems(app);
+        const Data::MaterialSource* first = nullptr;
+        return app.cursor[1] >= 0 && app.cursor[1] < static_cast<int>(items.size()) &&
+               Data::SourcesOf(app.plan->materials[app.rows[items[app.cursor[1]].row].index].item, first) > 0;
+    }
+
+    // A: the map, with the places of the material alone.
+    void ReserveShowOnMap(const App& app)
+    {
+        if (!ReserveOnMap(app))
+            return;
+        const ReserveItem it = ReserveItems(app)[app.cursor[1]];
+        const uint32_t item = app.plan->materials[app.rows[it.row].index].item;
+        g_materialRequest.item = item;
+        g_materialRequest.name = app.rows[it.row].name;
+        g_materialRequest.amount = GoalText(it, GoalOf(app, it), false);
+        g_materialRequest.picture = Icons::ItemPath(ActorName(app, item));
+    }
+#endif
+
     // The selected material: have against needed, then what it is for by name, in four short sections.
     void ReserveDetail(const App& app, const ReserveItem& it, float x, float top, float width)
     {
@@ -1651,6 +1701,15 @@ namespace
             RoundRect(x, y, std::max(12.0f, width * m.have / most), 12, 6,
                       glm::vec4(shortBy > 0 ? GoalBarColor(it) : Good, 1.0f));
         y += 46; // nothing under the bar: the fraction on top says it
+#ifdef BOTW_COMPANION
+        // Where it is found (0.2.15): the sources A shows on the map
+        const std::string where = SourcesText(m.item);
+        if (!where.empty())
+        {
+            Text(Fit(where, SmallText, width), x, y - 10, SmallText, Accent);
+            y += 24;
+        }
+#endif
 
         // What it is for: each thing by name and picture, the most first, in sections. The upgrades that wait for
         // another Great Fairy are among the upgrades (their stars say it).
@@ -2574,6 +2633,8 @@ namespace
         }
         if ((down & HidNpadButton_A) && app.tab == 4)
             ArmorShowOnMap(app);
+        if ((down & HidNpadButton_A) && app.tab == 1 && app.plan)
+            ReserveShowOnMap(app); // 0.2.15
         if ((down & HidNpadButton_X) && app.tab != 3 && app.tab != 4 && app.tab != 2)
         {
 #else
@@ -2828,6 +2889,15 @@ bool CompendiumSection::TakeMapRequest(std::vector<glm::vec2>& worldPoints, std:
     labels.swap(g_placeLabels);
     g_placeRequest.clear();
     g_placeLabels.clear();
+    return true;
+}
+
+bool CompendiumSection::TakeMaterialRequest(MaterialRequest& request)
+{
+    if (g_materialRequest.item == 0)
+        return false;
+    request = g_materialRequest;
+    g_materialRequest = MaterialRequest();
     return true;
 }
 #else

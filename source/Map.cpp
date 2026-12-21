@@ -27,6 +27,7 @@
 #include "ShrineFlags.h"
 #include "ShrineTexts.h"
 #include "ManualProgress.h"
+#include "MaterialLayer.h"
 #include "Navigation.h"
 #include "ModeChangeDecision.h"
 #include "SwitchStyle.h"
@@ -503,6 +504,31 @@ namespace
         s_HeroPathLines->RenderLines(Map::m_ProjectionMatrix, Map::m_ViewMatrix);
     }
 
+#ifdef BOTW_COMPANION
+    // The map glides to the material's place; with a source just chosen, at a zoom that shows what is around it.
+    void GoToMaterial(bool newSource)
+    {
+        if (newSource)
+        {
+            const float largest = MaterialLayer::LargestZoom();
+            Map::m_Zoom = largest > 0.0f ? std::min(Map::m_Zoom, largest) : std::max(1.4f, std::min(Map::m_Zoom, 3.0f));
+            MaterialLayer::Locate();
+        }
+        Map::m_TargetCameraPosition = MaterialLayer::Target();
+        Map::m_CursorPosition = Map::m_TargetCameraPosition;
+        Map::m_HasTargetCameraPosition = true;
+        Map::m_CursorFollowsTarget = true;
+    }
+#endif
+
+    void RenderPlayer()
+    {
+        if (!HasPlayerPosition() || !s_PlayerMarker.m_Texture)
+            return;
+        s_PlayerMarker.m_Position = Map::MapToScreen(PlayerMapPosition());
+        s_PlayerMarker.Render();
+    }
+
     void RenderSelectedObjectHighlight()
     {
         glm::vec2 position;
@@ -610,6 +636,18 @@ namespace
             add("B", Text::HintBack);
             add("X", Text::HintLegend);
         }
+#ifdef BOTW_COMPANION
+        else if (MaterialLayer::Active())
+        {
+            if (MaterialLayer::HasStops())
+                add("A", Text::HintNext);
+            if (MaterialLayer::SourceCount() > 1)
+                add("ZL ZR", Text::HintSource, 2);
+            if (HasPlayerPosition())
+                add("Y", Text::HintLink);
+            add("B", Text::HintFullMap);
+        }
+#endif
         else
         {
             // The object under the aim, which A opens
@@ -658,6 +696,11 @@ namespace
             const std::string source = Map::SourceText(dotColor, hasDot);
 #ifndef BOTW_COMPANION
             Ui::Chip(source, Ui::Right() - 16.0f, Ui::Top() - 16.0f, true, hasDot ? &dotColor : nullptr);
+#endif
+#ifdef BOTW_COMPANION
+            if (MaterialLayer::Active())
+                MaterialLayer::RenderPanel();
+            else
 #endif
             if (!LeftPanelOpen())
             {
@@ -1130,6 +1173,28 @@ void Map::Update()
     }
 #endif
 
+#ifdef BOTW_COMPANION
+    // 0.2.15: over a material's places, A goes to the next nearest, ZL/ZR change the source and B or the legend bring
+    // the whole map back. The sticks, the D-Pad and Y work as ever; there is nothing to open.
+    const bool materialShown = MaterialLayer::Active();
+    if (materialShown && !imageViewerWasOpen && !modalDialogOpen)
+    {
+        if ((buttonsPressed & HidNpadButton_A) && MaterialLayer::HasStops())
+        {
+            MaterialLayer::StepStop(1);
+            GoToMaterial(false);
+        }
+        else if ((buttonsPressed & (HidNpadButton_ZL | HidNpadButton_ZR)) && MaterialLayer::SourceCount() > 1)
+        {
+            MaterialLayer::StepSource((buttonsPressed & HidNpadButton_ZR) ? 1 : -1);
+            GoToMaterial(true);
+        }
+        if (buttonsPressed & (HidNpadButton_B | HidNpadButton_X))
+            MaterialLayer::Close();
+        buttonsPressed &= ~static_cast<u64>(HidNpadButton_A | HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_B);
+    }
+#endif
+
     // zayr7: X only opens and closes the legend; an open card or Korok hint gives way to it
     if (!imageViewerWasOpen && (buttonsPressed & HidNpadButton_X) && !modalDialogOpen)
     {
@@ -1348,7 +1413,11 @@ void Map::Update()
                     }
                     else
                     {
-                        const bool selected = SavefileIO::LoadedSavefile && OpenNearestObject(ScreenToMap(touchPosition));
+                        bool selected = false;
+#ifdef BOTW_COMPANION
+                        if (!MaterialLayer::Active())
+#endif
+                            selected = SavefileIO::LoadedSavefile && OpenNearestObject(ScreenToMap(touchPosition));
                         m_IsDragging = !selected;
                         m_PrevTouchPosition = touchPosition;
                     }
@@ -1445,7 +1514,16 @@ void Map::Render()
     m_MapBackground.Render();
     MapHd::Render(&m_ProjectionMatrix, &m_ViewMatrix);
 
-    if (SavefileIO::LoadedSavefile)
+    bool everything = SavefileIO::LoadedSavefile;
+#ifdef BOTW_COMPANION
+    if (MaterialLayer::Active())
+    {
+        everything = false;
+        MaterialLayer::Render();
+        RenderPlayer();
+    }
+#endif
+    if (everything)
     {
         if (m_Legend->m_Show[IconButton::ButtonTypes::HeroPath])
             RenderHeroPath();
@@ -1526,11 +1604,7 @@ void Map::Render()
         }
         RenderSelectedObjectHighlight();
 
-        if (HasPlayerPosition() && s_PlayerMarker.m_Texture)
-        {
-            s_PlayerMarker.m_Position = MapToScreen(PlayerMapPosition());
-            s_PlayerMarker.Render();
-        }
+        RenderPlayer();
     }
 
     // zayr7: crosshair fixed at the screen center; A and R pick from here
@@ -1672,6 +1746,9 @@ void Map::Destroy()
     m_LineRenderer = nullptr;
     delete s_HeroPathLines;
     s_HeroPathLines = nullptr;
+#ifdef BOTW_COMPANION
+    MaterialLayer::Destroy();
+#endif
     Ui::Destroy();
 
     m_Font.Destroy();
@@ -1851,10 +1928,25 @@ void Map::FocusNearestToCenter()
     FocusObject(entries[nearest[0]]);
 }
 
+#ifdef BOTW_COMPANION
+void Map::ShowMaterial(uint32_t item, const std::string& name, const std::string& amount, const std::string& picture)
+{
+    if (!MaterialLayer::Show({item, name, amount, picture}, HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition))
+        return;
+    CloseInfoPanels();
+    m_Legend->m_IsOpen = false;
+    s_NextMissingActive = false;
+    GoToMaterial(true);
+}
+#endif
+
 void Map::ShowPlace(const std::vector<glm::vec2>& worldPoints, const std::vector<std::string>& labels)
 {
     if (worldPoints.empty())
         return;
+#ifdef BOTW_COMPANION
+    MaterialLayer::Close();
+#endif
     const glm::vec2 from = HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition;
     size_t best = 0;
     for (size_t i = 1; i < worldPoints.size(); ++i)
