@@ -236,6 +236,33 @@ bool QuestMap::CanBeTaken(const Entry& entry, const std::function<bool(uint32_t)
            (expansionPass && IsExpansionPassVersionFlag(entry.requiresHash));
 }
 
+QuestMap::WaitedQuest QuestMap::WaitsFor(const Entry& entry, const std::vector<Entry>& quests)
+{
+    WaitedQuest waited;
+    if (entry.requiresHash == 0)
+        return waited;
+    for (const Entry& quest : quests)
+    {
+        if (quest.finishHash == entry.requiresHash)
+            waited.until = Wait::Done;
+        else if (quest.startHash == entry.requiresHash)
+            waited.until = Wait::Taken;
+        else
+        {
+            const Step* step = nullptr;
+            for (const Step& candidate : quest.steps)
+                if (candidate.flagHash == entry.requiresHash)
+                    step = &candidate;
+            if (step == nullptr)
+                continue;
+            waited.until = step->ends ? Wait::Done : Wait::Step;
+        }
+        waited.quest = &quest;
+        break;
+    }
+    return waited;
+}
+
 bool QuestMap::IsDone(const Entry& entry, const std::function<bool(uint32_t)>& isSet)
 {
     if (entry.finishHash != 0 && isSet(entry.finishHash))

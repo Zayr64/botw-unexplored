@@ -133,6 +133,9 @@ namespace
         "Shrine quest", // ShrineQuestTitle
         "Not taken yet", // QuestNotTaken
         "Not available yet: something else first", // QuestNotYet
+        "After: ", // QuestAfter
+        "After taking: ", // QuestAfterTaking
+        "During: ", // QuestDuring
         "Main quest", // MainQuestTitle
         "In progress", // QuestInProgress
         "No marker in the game for this step: where the quest was taken", // QuestNoMarker

@@ -4,6 +4,7 @@
 
 #include "BossTypes.h"
 #include "Graphics/ShapeBatch.h"
+#include "HinoxWeapons.h"
 #include "Localization.h"
 #include "Legend.h"
 #include "Lynels.h"
@@ -65,6 +66,29 @@ void ObjectInfo::SetObject(Data::ObjectType type, uint32_t completionHash, const
         m_Icon->Create(iconPath);
     }
 }
+
+#ifdef BOTW_COMPANION
+void ObjectInfo::SetWeapons(const int (&weapons)[Data::HinoxMostWeapons])
+{
+    for (int i = 0; i < Data::HinoxMostWeapons; ++i)
+    {
+        if (weapons[i] == m_Weapons[i])
+            continue;
+        m_Weapons[i] = weapons[i];
+        delete m_WeaponPictures[i];
+        m_WeaponPictures[i] = nullptr;
+        if (weapons[i] < 0)
+            continue;
+        const std::string path = std::string("sdmc:/switch/botw-compendium/icons/items/") +
+                                 Data::HinoxWeaponTable[weapons[i]].actor + ".png";
+        if (access(path.c_str(), R_OK) == 0)
+        {
+            m_WeaponPictures[i] = new TexturedQuad();
+            m_WeaponPictures[i]->Create(path);
+        }
+    }
+}
+#endif
 
 void ObjectInfo::SetOpen(bool open)
 {
@@ -162,8 +186,17 @@ void ObjectInfo::Render()
         // Not taken yet (the map only shows those); whether it can be taken now or waits for something first
         const bool available = QuestMap::CanBeTaken(
             *m_Quest, [](uint32_t hash) { return SavefileIO::IsProgressFlagSet(hash); }, SavefileIO::HasExpansionPass());
+        std::string notYet = Localization::Get(Text::QuestNotYet);
+#ifdef BOTW_COMPANION
+        // Which quest it waits for, when that is what it waits for (0.2.14)
+        const QuestMap::WaitedQuest waited = QuestMap::WaitsFor(*m_Quest, QuestMap::Entries());
+        if (waited.quest != nullptr)
+            notYet = Localization::Get(waited.until == QuestMap::Wait::Done    ? Text::QuestAfter
+                                       : waited.until == QuestMap::Wait::Taken ? Text::QuestAfterTaking
+                                                                               : Text::QuestDuring) + waited.quest->name;
+#endif
         top = available ? Ui::StatusRow(top, Localization::Get(Text::QuestNotTaken), Ui::Colors::Warn, false)
-                        : Ui::StatusRow(top, Localization::Get(Text::QuestNotYet), Ui::Colors::TextDim, false);
+                        : Ui::StatusRow(top, notYet, Ui::Colors::TextDim, false);
         if (!m_Quest->location.empty())
             top = Ui::Paragraph(top - 2.0f, m_Quest->location, Ui::CardText, Ui::Colors::Text);
         // Who to talk to, by the name the game gives them (0.2.5, quests.txt version 3)
@@ -238,6 +271,19 @@ void ObjectInfo::Render()
     }
     else if (boss == Data::BossType::Stalnox && !found)
         toDo(Text::OnlyAtNight);
+#ifdef BOTW_COMPANION
+    // The weapons hanging from a Hinox, as they are at the world's level now (0.2.14)
+    const Data::HinoxNecklace* necklace = m_Type == Data::ObjectType::Hinox && !found
+        ? Data::FindHinoxNecklace(m_CompletionHash) : nullptr;
+    int weapons[Data::HinoxMostWeapons];
+    for (int i = 0; i < Data::HinoxMostWeapons; ++i)
+        weapons[i] = necklace != nullptr
+            ? Data::HinoxWeaponAt(*necklace, i, SavefileIO::CurrentState.weaponLevel) : -1;
+    SetWeapons(weapons);
+    for (int i = 0; i < Data::HinoxMostWeapons; ++i)
+        if (weapons[i] >= 0)
+            top = Ui::PictureRow(m_WeaponPictures[i], top, Data::HinoxWeaponTable[weapons[i]].name);
+#endif
 
     // What finishing a quest gives, where known for sure: side quests only (0.2.5, quests.txt version 3). Under the
     // quest log's text of a quest in progress, a little apart from it.
@@ -258,6 +304,11 @@ void ObjectInfo::Render()
         m_Icon->Render();
     if (m_Picture && m_Picture->m_Texture)
         m_Picture->Render();
+#ifdef BOTW_COMPANION
+    for (TexturedQuad* picture : m_WeaponPictures)
+        if (picture && picture->m_Texture)
+            picture->Render();
+#endif
 }
 
 bool ObjectInfo::IsPositionOn(const glm::vec2& position) const
@@ -282,4 +333,8 @@ ObjectInfo::~ObjectInfo()
 {
     delete m_Icon;
     delete m_Picture;
+#ifdef BOTW_COMPANION
+    for (TexturedQuad* picture : m_WeaponPictures)
+        delete picture;
+#endif
 }

@@ -547,6 +547,24 @@ float Ui::Paragraph(float top, const std::string& text, float scale, const glm::
     return top - size.y - 50.0f * scale;
 }
 
+float Ui::PictureRow(TexturedQuad* picture, float top, const std::string& name)
+{
+    const float left = PanelLeft(), box = 48.0f, inner = 42.0f, textLeft = left + box + 12.0f;
+    Shapes().AddRoundedRect(left, top - box, left + box, top, SwitchStyle::Corner(8.0f), SwitchStyle::Lift(0.06f));
+    if (picture != nullptr && picture->m_Texture && picture->m_Texture->m_Height > 0)
+    {
+        picture->m_ProjectionMatrix = Projection();
+        picture->m_ViewMatrix = nullptr;
+        picture->m_Scale = inner / static_cast<float>(std::max(picture->m_Texture->m_Width, picture->m_Texture->m_Height));
+        picture->m_Position = glm::vec2(left + box * 0.5f, top - box * 0.5f);
+    }
+#ifdef COMPANION_LOG_CARDS
+    if (TextWidth(name, CardText) > PanelInner() - box - 12.0f)
+        printf("ROWOVER\t%.1f\t%.1f\t%s\n", TextWidth(name, CardText), PanelInner() - box - 12.0f, name.c_str());
+#endif
+    Text(name, glm::vec2(textLeft, top - box * 0.5f - CapHeightPerScale * CardText * 0.5f), CardText, Colors::Text);
+    return top - box - 6.0f;
+}
 float Ui::PictureAndName(TexturedQuad* picture, float top, const std::string& name)
 {
     const float left = PanelLeft(), box = 88.0f;

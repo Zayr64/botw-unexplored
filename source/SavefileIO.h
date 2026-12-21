@@ -32,6 +32,7 @@ namespace SavefileIO
         std::vector<uint32_t> brokenWalls;        // flag hashes of the walls already broken open, sorted
         std::vector<uint32_t> defeatedLynels;     // flag hashes of those defeated since the last Blood Moon, sorted
         float enemyLevel = 0.0f;                  // the world's hidden level for the enemies (Lynels.h)
+        float weaponLevel = 0.0f;                 // and for the weapons (HinoxWeapons.h)
         std::vector<uint32_t> openedShrineChests; // flag hashes of the opened chests inside the shrines, sorted
         std::vector<uint32_t> doneLocationStates; // locations with the tower activated or the fairy awakened, sorted
         bool balladStarted = false;               // the Champions' Ballad has begun: its shrines can exist

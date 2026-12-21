@@ -1,4 +1,5 @@
 #include "SavefileIO.h"
+#include "HinoxWeapons.h"
 
 #include <ctime>
 
@@ -957,6 +958,7 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
         if (kills[i] > 0)
             points += Data::KillPointsTable[i].points * static_cast<float>(kills[i]);
     parsedState.enemyLevel = points * Data::EnemyLevelPerPoint;
+    parsedState.weaponLevel = points * Data::WeaponLevelPerPoint;
     std::sort(parsedState.progressFlags.begin(), parsedState.progressFlags.end());
     std::sort(parsedState.openedShrineChests.begin(), parsedState.openedShrineChests.end());
     std::sort(parsedState.doneLocationStates.begin(), parsedState.doneLocationStates.end());

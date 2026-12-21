@@ -90,6 +90,21 @@ namespace QuestMap
     bool CanBeTaken(const Entry& entry, const std::function<bool(uint32_t)>& isSet, bool expansionPass);
     bool IsExpansionPassVersionFlag(uint32_t hash);
 
+    // What a quest waits for, when it is another quest of the file (20 of the 49 that wait for something): the quest,
+    // and whether it has to be taken, reach a step or be done. No quest when it waits for nothing or something else.
+    enum class Wait
+    {
+        Taken,
+        Step,
+        Done
+    };
+    struct WaitedQuest
+    {
+        const Entry* quest = nullptr;
+        Wait until = Wait::Done;
+    };
+    WaitedQuest WaitsFor(const Entry& entry, const std::vector<Entry>& quests);
+
     // Whether a quest is done: its last flag, or a step that ends it (version 1 files: the last flag only).
     bool IsDone(const Entry& entry, const std::function<bool(uint32_t)>& isSet);
 

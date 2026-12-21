@@ -133,6 +133,27 @@ int main()
     for (size_t cut = 0; cut <= ended.size(); ++cut)
         QuestMap::Parse(ended.substr(0, cut), v3Entries);
 
+    // Which quest another one waits for (0.2.14), and what it has to reach
+    const std::string waits =
+        "# BOTW_UNEXPLORED_QUESTS 3\n"
+        "side\t0\t100\t199\t0\t0\t0\tFirst\t\t\t\t\n"
+        "step\t100\t0\t\tTaken\n"
+        "step\t101\t0\t\tA step\n"
+        "step\t102\t1\t\tAn early end\n"
+        "side\t0\t200\t299\t199\t0\t0\tOnce done\t\t\t\t\n"
+        "side\t0\t300\t399\t100\t0\t0\tOnce taken\t\t\t\t\n"
+        "side\t0\t400\t499\t101\t0\t0\tAt a step\t\t\t\t\n"
+        "side\t0\t500\t599\t102\t0\t0\tAt the early end\t\t\t\t\n"
+        "side\t0\t600\t699\t777\t0\t0\tOf something else\t\t\t\t\n";
+    std::vector<QuestMap::Entry> waiting;
+    assert(QuestMap::Parse(waits, waiting) && waiting.size() == 6);
+    const auto waitsFor = [&](int i) { return QuestMap::WaitsFor(waiting[i], waiting); };
+    assert(waitsFor(0).quest == nullptr && waitsFor(5).quest == nullptr);
+    assert(waitsFor(1).quest == &waiting[0] && waitsFor(1).until == QuestMap::Wait::Done);
+    assert(waitsFor(2).quest == &waiting[0] && waitsFor(2).until == QuestMap::Wait::Taken);
+    assert(waitsFor(3).quest == &waiting[0] && waitsFor(3).until == QuestMap::Wait::Step);
+    assert(waitsFor(4).quest == &waiting[0] && waitsFor(4).until == QuestMap::Wait::Done);
+
     // Whether a quest can be taken: its dependency flag; the Expansion Pass's version flags, never in a save, count as
     // set with the Expansion Pass (0.2.12)
     const auto crc32 = [](const char* text) {
@@ -201,6 +222,15 @@ int main()
                     count, mains, steps, regions, versionWaits);
         std::printf("%s: %s\n", path, QuestMap::LoadNote().c_str());
         assert(count > 100 && QuestMap::LoadedFile().version >= 3);
+        int waits[3] = {0, 0, 0}; // for another quest to be taken, reach a step or be done
+        for (const QuestMap::Entry& entry : QuestMap::Entries())
+        {
+            const QuestMap::WaitedQuest waited = QuestMap::WaitsFor(entry, QuestMap::Entries());
+            if (waited.quest != nullptr)
+                ++waits[static_cast<int>(waited.until)];
+        }
+        std::printf("%s: waiting for another quest: %d taken, %d at a step, %d done\n", path, waits[0], waits[1], waits[2]);
+        assert(waits[0] == 3 && waits[1] == 3 && waits[2] == 14);
         if (const char* savePath = std::getenv("QUESTS_SAVE"))
         {
             std::ifstream file(savePath, std::ios::binary);

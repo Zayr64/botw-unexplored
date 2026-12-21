@@ -3,6 +3,7 @@
 #include <string>
 
 #include "Chests.h"
+#include "HinoxWeapons.h"
 #include "QuestMap.h"
 #include "ObjectTypes.h"
 #include "Graphics/Quad.h"
@@ -39,6 +40,13 @@ public:
 private:
     TexturedQuad* m_Icon = nullptr;
     TexturedQuad* m_Picture = nullptr; // what a chest holds (0.2.3), from the Compendium's icons on the SD
+#ifdef BOTW_COMPANION
+    // What hangs from a Hinox (0.2.14): indexes into Data::HinoxWeaponTable, -1 for none, and their pictures, from the
+    // same icons; nullptr for those the SD does not have
+    void SetWeapons(const int (&weapons)[Data::HinoxMostWeapons]);
+    int m_Weapons[Data::HinoxMostWeapons] = {-1, -1, -1};
+    TexturedQuad* m_WeaponPictures[Data::HinoxMostWeapons] = {};
+#endif
     const Data::Chest* m_Chest = nullptr;
     const QuestMap::Entry* m_Quest = nullptr;
     glm::vec2 m_MapPosition = glm::vec2(0.0f);

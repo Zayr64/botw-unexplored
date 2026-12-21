@@ -229,8 +229,8 @@ void TexturedQuad::Render()
 
 void TexturedQuad::Destroy()
 {
+    // Not the shader: every TexturedQuad draws with it, and with it gone none did until another was created (0.2.14)
     m_Mesh.Destroy();
-    m_Shader.Delete();
     if (m_Texture)
     {
         delete m_Texture;

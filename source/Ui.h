@@ -140,6 +140,9 @@ namespace Ui
     float Paragraph(float top, const std::string& text, float scale, const glm::vec3& color);
     // A picture in a box on the left and a name beside it, gold (a chest's item, 0.2.3). Returns the y under them.
     float PictureAndName(TexturedQuad* picture, float top, const std::string& name);
+    // A line with a small picture in a box and a name beside it, white (a Hinox's weapons, 0.2.14); `picture` may be
+    // nullptr: the box stays empty, so the names keep one column.
+    float PictureRow(TexturedQuad* picture, float top, const std::string& name);
     // The same with an amber bar beside it, away from the line above: what to do (chosen by the user, 01/12).
     float Note(float top, const std::string& text);
     // "X -672  Z 1513" at the bottom of the panel.
