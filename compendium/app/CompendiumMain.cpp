@@ -31,6 +31,9 @@
 #include "NewDishes.h"
 #ifdef BOTW_COMPANION
 #include "../../source/MiniBosses.h"
+#ifdef COMPANION_LOG_CARDS
+#include "../../source/Ui.h"
+#endif
 #endif
 #include "CookData.h"
 #include "CompendiumSection.h"
@@ -106,7 +109,7 @@ namespace
 #ifdef BOTW_COMPANION
     // A on a piece of the Armor tab: the places where it is got, for the map (CompendiumSection::TakeArmorRequest)
     CompendiumSection::ArmorRequest g_armorRequest;
-    // A or Y on EXP: the mini-bosses with places left (CompendiumSection::TakeBossRequest)
+    // A on EXP: the mini-bosses with places left (CompendiumSection::TakeBossRequest)
     CompendiumSection::BossRequest g_bossRequest;
     // A on a material of the Reserve: where it is found (CompendiumSection::TakeMaterialRequest)
     CompendiumSection::MaterialRequest g_materialRequest;
@@ -292,7 +295,13 @@ namespace
     struct LevelRow
     {
         int index; // in LevelData::flags
+        int group = 0; // ExpGroup (0.2.19)
+        float level = 0.0f; // ExpGroup::Level: the enemy level it comes after
     };
+
+    // EXP by what can be done about each enemy (0.2.19, asked by the user: which can be fought, which wait and which
+    // are gone, instead of one long list)
+    enum ExpGroup { ExpNow, ExpBloodMoon, ExpQuest, ExpLevel, ExpGone, ExpDone, ExpGroups };
 
     struct App
     {
@@ -336,6 +345,8 @@ namespace
         };
         std::vector<Cooked> cooked;
         int dishPage = 0; // the Dishes tab with room for one dish: 0 the first (best), 1 the other (A)
+        int expGroup = ExpNow;                      // EXP: the group shown (ZL/ZR)
+        bool expStale = true;                       // its groups are worked out when the tab is next drawn
         int gridColumns = 0; // EXP: the enemies are tiles, Up/Down a row of this many, Left/Right one
         // The Reserve's armor view (Y, 0.2.2): every piece and where to get it, from cook-data's ARMORSRC lines
         std::unique_ptr<ArmorData> armorData;
@@ -932,19 +943,28 @@ namespace
     bool ReserveOnMap(const App& app);
     bool ReserveHasAreas(const App& app);
     bool ExpOnMap(const App& app);
+    std::vector<int> ExpGroupsOf(const App& app);
 #endif
+
+    // Left and Right turn a page: only on a list longer than the screen (0.2.19: on a short one they jumped to its ends,
+    // which the footer did not say).
+    bool HasPages(const App& app)
+    {
+        const int list = ListOf(app);
+        return app.visible[list] > 0 && std::max(RowCount(app), app.lines[list]) > app.visible[list];
+    }
 
     // What the buttons do right now: only the ones that do something on this tab and on the selected row.
     std::vector<Hint> Hints(const App& app)
     {
         std::vector<Hint> hints;
+        if (g_section >= 0 || (!app.loading && app.error.empty()))
+            hints.push_back({"L R", g_section >= 0 ? "section" : "tab", 1});
         if (!app.loading && app.error.empty())
         {
-            hints.push_back({"L R", g_section >= 0 ? "section" : "tab", 1});
             hints.push_back({app.tab == 3 ? "Up/Down Left/Right" : "Up/Down", "move", 0});
             // A list in groups scrolls once its items and titles pass what it shows (until 0.2.8 the items alone).
-            const int list = ListOf(app);
-            if (app.visible[list] > 0 && std::max(RowCount(app), app.lines[list]) > app.visible[list])
+            if (HasPages(app))
                 hints.push_back({"Left/Right", "page", 2});
             if (app.tab == 0)
             {
@@ -968,8 +988,10 @@ namespace
                 hints.push_back({"A", "show on map", 3});
             if (app.tab == 1 && ReserveHasAreas(app))
                 hints.push_back({"Y", "best areas", 3});
-            if (app.tab == 3 && ExpOnMap(app))
-                hints.push_back({"A", "show on map", 3});
+            if (app.tab == 3 && ExpGroupsOf(app).size() > 1)
+                hints.push_back({"ZL ZR", "group", 3});
+            if (app.tab == 3 && RowCount(app) > 0)
+                hints.push_back({"A", ExpOnMap(app) ? "show on map" : "details", 3});
             if (app.loaded.gameRunning)
                 hints.push_back({"-", "sync", 1}); // as on the map: only with the game running behind the app
 #else
@@ -1035,6 +1057,9 @@ namespace
     // The hints on the right of the footer, as in BotW Unexplored: the buttons, what they do. Returns where they start.
     float DrawHints(std::vector<Hint> hints)
     {
+#ifdef COMPANION_LOG_CARDS
+        const std::vector<Hint> allHints = hints;
+#endif
         const float scale = SmallText;
         const float keyGap = 7.0f;
         const float gap = 18.0f;
@@ -1062,6 +1087,14 @@ namespace
                     drop = i;
             hints.erase(hints.begin() + drop);
         }
+#ifdef COMPANION_LOG_CARDS
+        std::string shown, wanted;
+        for (const Hint& h : hints)
+            shown += h.keys + "=" + h.label + "|";
+        for (const Hint& h : allHints)
+            wanted += h.keys + "=" + h.label + "|";
+        Ui::LogHints(shown, wanted);
+#endif
         const float start = ScreenW - 24 - total();
         const float baseline = ScreenH - FooterH * 0.5f + SwitchStyle::CapHeight(*g_font, scale) * 0.5f;
         float x = start;
@@ -2509,6 +2542,62 @@ namespace
         SellDetail(app, lines[app.cursor[2]], listW + 32, top, ScreenW - listW - 64);
     }
 
+#ifdef BOTW_COMPANION
+    const char* const ExpGroupNames[ExpGroups] = {"Available", "Blood Moon", "Quest", "Higher level", "Missed", "Complete"};
+    // A dot for each group; quiet, for the points in gold to stay the brightest of the tab
+    const glm::vec3 ExpGroupColors[ExpGroups] = {glm::vec3(0.50f, 0.64f, 0.52f), glm::vec3(0.74f, 0.40f, 0.38f),
+                                                 glm::vec3(0.47f, 0.58f, 0.78f), glm::vec3(0.80f, 0.60f, 0.38f),
+                                                 glm::vec3(0.62f, 0.50f, 0.72f), glm::vec3(0.45f, 0.44f, 0.42f)};
+
+    // Each enemy to its group, keeping the order of the points in it.
+    void ExpSort(App& app)
+    {
+        for (LevelRow& row : app.levelRows)
+        {
+            row.level = 0.0f;
+            row.group = LevelRowDone(*app.level, *app.levelPlan, row.index)
+                            ? static_cast<int>(ExpDone)
+                            : static_cast<int>(MiniBosses::StatusOf(app.level->flags[row.index].actor, row.level));
+        }
+        std::stable_sort(app.levelRows.begin(), app.levelRows.end(),
+                         [](const LevelRow& a, const LevelRow& b) { return a.group < b.group; });
+    }
+#endif
+
+    // The groups with enemies in them
+    std::vector<int> ExpGroupsOf(const App& app)
+    {
+        std::vector<int> groups;
+        for (int g = 0; g < ExpGroups; g++)
+            if (std::any_of(app.levelRows.begin(), app.levelRows.end(), [&](const LevelRow& r) { return r.group == g; }))
+                groups.push_back(g);
+        return groups;
+    }
+
+    // The group shown: the one chosen while it has enemies, else the first.
+    int ExpGroupOf(const App& app)
+    {
+        const std::vector<int> groups = ExpGroupsOf(app);
+        if (groups.empty())
+            return 0;
+        return std::find(groups.begin(), groups.end(), app.expGroup) != groups.end() ? app.expGroup : groups[0];
+    }
+
+    // The tiles on the tab, by their place in levelRows
+    std::vector<int> ExpRows(const App& app)
+    {
+        std::vector<int> rows;
+#ifdef BOTW_COMPANION
+        const int shown = ExpGroupOf(app);
+#else
+        const int shown = -1;
+#endif
+        for (int i = 0; i < static_cast<int>(app.levelRows.size()); i++)
+            if (shown < 0 || app.levelRows[i].group == shown)
+                rows.push_back(i);
+        return rows;
+    }
+
     // The hidden level: the points and the two levels in cards, each family's rank in a small card, and the enemies
     // counted in tiles, a dot for each kill that counts.
     void ExpTab(App& app)
@@ -2521,6 +2610,11 @@ namespace
                  HeaderH + 60, 0.40f, Warn, ALIGN_LEFT, ScreenW - 56);
             return;
         }
+#ifdef BOTW_COMPANION
+        if (app.expStale)
+            ExpSort(app);
+        app.expStale = false;
+#endif
         const LevelData& d = *app.level;
         const LevelPlan& p = *app.levelPlan;
         char buf[64];
@@ -2565,17 +2659,40 @@ namespace
             else
                 Text("top rank", fx + 60, y + 46, SmallText, Good);
         }
-        y += famH + 12;
+        y += famH + 10;
 
-        // The enemies, in the order of the points they give (those whose counter is full last), four to a row.
         const int cols = 4;
         app.gridColumns = cols;
-        const float tileW = (ScreenW - 2 * left - gap * (cols - 1)) / cols, tileH = 66.0f, step = tileH + 8;
-        const int rows = static_cast<int>(app.levelRows.size());
+#ifdef BOTW_COMPANION
+        // The groups, a chip each, the one shown lit; ZL/ZR change it, as on the Armor tab
+        {
+            const int shown = ExpGroupOf(app);
+            float x = left;
+            y = std::floor(y); // the round ends need it
+            for (int g : ExpGroupsOf(app))
+            {
+                int n = 0;
+                for (const LevelRow& row : app.levelRows)
+                    n += row.group == g;
+                const std::string label = std::string(ExpGroupNames[g]) + "  " + std::to_string(n);
+                const float w = Width(label, SmallText) + 42;
+                RoundRect(x, y, w, 32, 16, g == shown ? SwitchStyle::Lift(0.16f) : CardColor);
+                RoundRect(x + 13, y + 11, 10, 10, 5, glm::vec4(ExpGroupColors[g], 1.0f));
+                Text(label, x + 30, y + 22, SmallText, g == shown ? Gold : TextDim);
+                x += w + 6;
+            }
+            y += 32 + 8;
+        }
+#endif
+
+        // The enemies, four to a line, in the order of the points they give.
+        const std::vector<int> shownRows = ExpRows(app);
+        const int rows = static_cast<int>(shownRows.size());
+        const float tileW = (ScreenW - 2 * left - gap * (cols - 1)) / cols, tileH = 62.0f, step = tileH + 6;
         if (rows == 0)
             return;
         const int tileRows = (rows + cols - 1) / cols;
-        const int visibleRows = std::max(1, static_cast<int>((ScreenH - FooterH - 6 - y + 8) / step));
+        const int visibleRows = std::max(1, static_cast<int>((ScreenH - FooterH - 6 - y + 6) / step));
         int& cursor = app.cursor[3];
         int& scroll = app.scroll[3];
         cursor = std::max(0, std::min(cursor, rows - 1));
@@ -2587,7 +2704,7 @@ namespace
                 const int i = r * cols + c;
                 if (i >= rows)
                     break;
-                const LevelRow& row = app.levelRows[i];
+                const LevelRow& row = app.levelRows[shownRows[i]];
                 const LevelFlag& f = d.flags[row.index];
                 const LevelFlagState& fs = p.flags[row.index];
                 const bool done = LevelRowDone(d, p, row.index);
@@ -2596,29 +2713,33 @@ namespace
                     SelectedRow(tx, ty, tileW, tileH, 10, Background);
                 else
                     RoundRect(tx, ty, tileW, tileH, 10, done ? SwitchStyle::Lift(0.02f) : CardColor);
-                Icons::Enemy(f.actor, tx + 10, ty + 11, 44);
-                Text(Fit(NameOf(app, Crc32(f.actor)), SmallText, tileW - 76), tx + 64, ty + 22, SmallText,
-                     done ? TextDim : TextColor);
+                Icons::Enemy(f.actor, tx + 10, ty + 9, 44);
+                Text(Fit(NameOf(app, Crc32(f.actor)), SmallText, tileW - 76), tx + 64, ty + 20, SmallText,
+                     done || row.group == ExpGone ? TextDim : TextColor);
                 // A dot for each kill that can count (10 for most enemies), filled for those done.
                 const int slots = f.max > 0 ? std::min<int32_t>(f.max, 10) : 10;
                 for (int k = 0; k < slots; k++)
-                    RoundRect(tx + 64 + k * 13, ty + 30, 9, 9, 4.5f,
+                    RoundRect(tx + 64 + k * 13, ty + 27, 9, 9, 4.5f,
                               k < fs.kills ? glm::vec4(done ? TextDim : Gold, 1.0f) : TrackColor);
-                snprintf(buf, sizeof(buf), "%g each", f.point);
-                const float after = Text(Number(static_cast<int32_t>(fs.total)), tx + 64, ty + 57, SmallText,
+                if (row.group == ExpLevel)
+                    snprintf(buf, sizeof(buf), "after level %.0f", row.level);
+                else
+                    snprintf(buf, sizeof(buf), "%g each", f.point);
+                const float after = Text(Number(static_cast<int32_t>(fs.total)), tx + 64, ty + 54, SmallText,
                                          fs.kills > 0 && !done ? Gold : TextDim);
-                Text(buf, after + 10, ty + 57, SmallText, TextDim);
+                Text(buf, after + 10, ty + 54, SmallText, TextDim);
             }
-        ScrollBar(y, visibleRows * step - 8, tileRows, visibleRows, scroll);
+        ScrollBar(y, visibleRows * step - 6, tileRows, visibleRows, scroll);
     }
 
 #ifdef BOTW_COMPANION
     // The actor of the enemy selected on EXP
     std::string ExpSelected(const App& app)
     {
+        const std::vector<int> rows = ExpRows(app);
         const int i = app.cursor[3];
-        return app.level && i >= 0 && i < static_cast<int>(app.levelRows.size())
-                   ? app.level->flags[app.levelRows[i].index].actor : "";
+        return app.level && i >= 0 && i < static_cast<int>(rows.size())
+                   ? app.level->flags[app.levelRows[rows[i]].index].actor : "";
     }
 
     // Whether the enemy selected has a place on the map now
@@ -2627,7 +2748,7 @@ namespace
         return MiniBosses::Has(ExpSelected(app));
     }
 
-    // A or Y: the map, with the nearest of the enemy selected in the middle and the others of EXP by ZL and ZR, in the
+    // A: the map, with the nearest of the enemy selected in the middle and the others of EXP by ZL and ZR, in the
     // order of the tiles; or why there is none (0.2.18)
     void ExpShowOnMap(const App& app)
     {
@@ -2637,7 +2758,17 @@ namespace
         if (!MiniBosses::Has(selected))
         {
             g_bossRequest = CompendiumSection::BossRequest();
-            g_bossRequest.none = std::string(NameOf(app, Crc32(selected.c_str()))) + ": " + MiniBosses::WhyNone(selected);
+            bool once = false; // a boss of the story, fought as many times as it counts
+            int kills = 0;
+            for (const LevelRow& row : app.levelRows)
+            {
+                if (selected == app.level->flags[row.index].actor)
+                    kills = static_cast<int>(app.levelPlan->flags[row.index].kills);
+                once = once || (selected == app.level->flags[row.index].actor && app.level->flags[row.index].max <= 2 &&
+                                LevelRowDone(*app.level, *app.levelPlan, row.index));
+            }
+            g_bossRequest.none = std::string(NameOf(app, Crc32(selected.c_str()))) + ": " +
+                                 (once ? "already defeated" : MiniBosses::WhyNone(selected, kills));
             return;
         }
         CompendiumSection::BossRequest request;
@@ -2669,7 +2800,7 @@ namespace
         case 1: return app.armorView ? static_cast<int>(ArmorRows(app).size()) : static_cast<int>(app.rows.size());
         case 4: return static_cast<int>(ArmorRows(app).size());
         case 2: return static_cast<int>(SellLines(app).size());
-        default: return static_cast<int>(app.levelRows.size());
+        default: return static_cast<int>(ExpRows(app).size());
         }
     }
 }
@@ -2748,7 +2879,7 @@ namespace
             if ((down & HidNpadButton_AnyUp) || (repeat && (held & HidNpadButton_AnyUp)))
                 move = -1;
             // Not while a stick is also pushed up or down: a diagonal is not a page.
-            if (!(held & vertical) && app.visible[ListOf(app)] > 0)
+            if (!(held & vertical) && HasPages(app))
             {
                 const bool pageRepeat = r.heldFrames > 18 && r.heldFrames % 12 == 0;
                 const int page = std::max(1, app.visible[ListOf(app)] - 1);
@@ -2808,8 +2939,19 @@ namespace
             ReserveShowOnMap(app); // 0.2.15
         if ((down & HidNpadButton_Y) && app.tab == 1 && app.plan)
             g_areasRequest = ReserveMissing(app); // 0.2.16
-        if ((down & (HidNpadButton_A | HidNpadButton_Y)) && app.tab == 3)
+        if ((down & HidNpadButton_A) && app.tab == 3)
             ExpShowOnMap(app);
+        if (app.tab == 3 && app.level && (down & (HidNpadButton_ZL | HidNpadButton_ZR)))
+        {
+            const std::vector<int> groups = ExpGroupsOf(app);
+            const int n = static_cast<int>(groups.size());
+            const int at = static_cast<int>(std::find(groups.begin(), groups.end(), ExpGroupOf(app)) - groups.begin());
+            if (n > 1)
+            {
+                app.expGroup = groups[((at + ((down & HidNpadButton_ZR) ? 1 : -1)) % n + n) % n];
+                app.cursor[3] = app.scroll[3] = 0;
+            }
+        }
         if ((down & HidNpadButton_X) && app.tab != 3 && app.tab != 4 && app.tab != 2)
         {
 #else
@@ -2928,6 +3070,7 @@ namespace
         fresh.armorView = r.app.armorView;
         fresh.armorMissingOnly = r.app.armorMissingOnly;
         fresh.armorGroup = r.app.armorGroup;
+        fresh.expGroup = r.app.expGroup;
         for (int t = 0; t < 5; t++)
         {
             fresh.cursor[t] = r.app.cursor[t];
@@ -3016,6 +3159,10 @@ void CompendiumSection::Frame(int section, u64 down, u64 held, const std::string
     g_mapHasDot = mapHasDot;
     Runtime& r = *s_run;
     const bool content = section > 0;
+    static int lastSection = 0;
+    if (section != lastSection)
+        r.app.expStale = true; // the map may have read the game again, or a mini-boss was marked there
+    lastSection = section;
     if (content)
     {
         r.app.tab = SectionTab(section);

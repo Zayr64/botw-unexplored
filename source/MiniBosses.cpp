@@ -200,8 +200,11 @@ std::vector<MiniBosses::Place> MiniBosses::Places(const std::string& actor, bool
     return places;
 }
 
-std::string MiniBosses::WhyNone(const std::string& actor)
+MiniBosses::Status MiniBosses::StatusOf(const std::string& actor, float& level)
 {
+    level = 0.0f;
+    if (Has(actor) || actor == "Enemy_Assassin_Middle") // the Blademasters have no place: they come to Link
+        return Status::Now;
     int defeated = 0, removed = 0, notYet = 0;
     EachPlace(actor, [&](const glm::vec2&, uint32_t, Now now) {
         defeated += now == Now::Defeated;
@@ -209,16 +212,54 @@ std::string MiniBosses::WhyNone(const std::string& actor)
         notYet += now == Now::NotYet;
     });
     if (defeated > 0)
-        return "all defeated until the Blood Moon";
-    if (removed > 0)
-        return "no longer on the map, its quest is over";
+        return Status::BloodMoon;
+    if (removed > 0) // before the next: a quest that is over leaves some of its enemies waiting for a flag it reset
+        return Status::Gone;
     if (notYet > 0)
-        return "not on the map yet";
-    // A type that others become, or give way to, as the level rises
-    bool scales = IsLynel(actor);
-    for (int i = 0; i < Data::EnemyKindsCount; ++i)
-        scales = scales || (actor == Data::EnemyKinds[i].counter &&
-                            (Data::EnemyKinds[i].next >= 0 || (i > 0 && Data::EnemyKinds[i - 1].next == i)));
-    return scales ? "none at this enemy level" : "no place of its own on the map";
+        return Status::Quest;
+    // A type of a series: still to come, or left behind. The level never goes down.
+    const float now = SavefileIO::CurrentState.enemyLevel;
+    bool series = false;
+    for (int type = 0; type < static_cast<int>(Data::LynelType::Count); ++type)
+        if (actor == ActorOf(static_cast<Data::LynelType>(type)))
+        {
+            series = true;
+            level = type > 0 ? Data::LynelLevels[type - 1] : 0.0f;
+        }
+    for (int i = 0; i < Data::EnemyKindsCount && !series; ++i)
+        if (actor == Data::EnemyKinds[i].counter && (Data::EnemyKinds[i].next >= 0 || (i > 0 && Data::EnemyKinds[i - 1].next == i)))
+        {
+            series = true;
+            level = i > 0 && Data::EnemyKinds[i - 1].next == i ? Data::EnemyKinds[i - 1].until : 0.0f;
+        }
+    if (series && Map::m_LoadMasterMode) // there the types are others: their places are not known
+        return Status::Now;
+    if (series)
+        return level > now ? Status::Level : Status::Gone;
+    return Status::Quest; // the bosses of the story and of the Expansion Pass, which are not on the map
+}
+
+std::string MiniBosses::WhyNone(const std::string& actor, int kills)
+{
+    float level = 0.0f;
+    switch (StatusOf(actor, level))
+    {
+    case Status::Now:
+        return actor == "Enemy_Assassin_Middle" ? "no fixed place, appears along the roads"
+                                                : "places not known in Master Mode";
+    case Status::BloodMoon: return "all defeated, they return with the Blood Moon";
+    case Status::Quest:
+        // The Blights count twice: in the story, then in the Expansion Pass
+        return actor == "Enemy_Golem_Fire_R" || actor == "Enemy_SandwormR" || actor == "Priest_Boss_Normal" ||
+                       (kills > 0 && actor.compare(0, 15, "Enemy_SiteBoss_") == 0)
+                   ? "not on the map yet, part of a DLC quest"
+                   : "not on the map yet, part of a quest";
+    case Status::Level: return "appears after enemy level " + std::to_string(static_cast<int>(level));
+    case Status::Gone: break;
+    }
+    bool removed = false;
+    EachPlace(actor, [&](const glm::vec2&, uint32_t, Now now) { removed = removed || now == Now::Removed; });
+    return removed ? "no longer available, its quest is complete"
+                   : "no longer available, replaced by stronger ones";
 }
 #endif

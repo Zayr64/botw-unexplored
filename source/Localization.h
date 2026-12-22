@@ -167,6 +167,9 @@ namespace Localization
         HintFullMap,
         HintNextPlace,
         HintType,
+        HintNearestMissing,
+        HintMove,
+        HintResetZoom,
         Count
     };
 

@@ -3,7 +3,7 @@
 
     python3 -I tools/gen_enemy_places.py <botw> > source/EnemyPlacesData.cpp
 
-  <botw>  a checkout of github.com/leoetlino/botw with Map/MainField and Map/CDungeon
+  <botw>  a checkout of github.com/leoetlino/botw with Map/MainField, Map/AocMainField and Map/CDungeon
 
 Not from a dump of the game (there was none at hand, 12/2026); the map there is that of 1.6.0. How it is known:
   - each enemy has a flag, MainField_<actor>_<hash id> (CDungeon_ in a shrine), set when it is defeated and reset by the
@@ -13,7 +13,9 @@ Not from a dump of the game (there was none at hand, 12/2026); the map there is 
     Ecosystem/LevelSensor lists by name (SERIES, with the level above which each gives way to the next);
   - a tag linked by "Create" or "Delete" makes or removes some of them: by its own SaveFlag, or by that of the one tag
     behind it. One made by an area is there when Link comes. The few with a rule of more than one flag are left out;
-  - those only in Master Mode are left out.
+  - those only in Master Mode are left out;
+  - of the Expansion Pass's map (AocMainField) only its two bosses are taken (COUNTED_DLC): their flags have the same
+    name, MainField_<actor>_<hash id>.
 The Lynels are in LynelData.cpp; the Yiga have no place with a flag. No dependencies.
 """
 import collections
@@ -54,6 +56,8 @@ COUNTED = {
     "Enemy_Moriblin_Dark", "Enemy_Lizalfos_Senior", "Enemy_Lizalfos_Dark", "Enemy_Lizalfos_Electric",
     "Enemy_Lizalfos_Ice", "Enemy_Lizalfos_Fire", "RemainsFire_Drone_A_01",
 }
+# Only in the map of the Expansion Pass, each made by the flag of a quest of it
+COUNTED_DLC = {"Enemy_Golem_Fire_R", "Enemy_SandwormR"}
 
 
 class Unknown(Exception):
@@ -90,10 +94,16 @@ def units(root, folder):
 def main():
     root = pathlib.Path(sys.argv[1])
     field = list(units(root, "MainField"))
+    dlc = list(units(root, "AocMainField"))
     into = collections.defaultdict(list)
     for unit in field:
         for definition, ident in unit.links:
             into[ident].append((definition, unit))
+    bosses = [unit for unit in dlc if unit.actor in COUNTED_DLC]
+    for unit in dlc:  # the tags of the expansion's map, for its bosses alone
+        for definition, ident in unit.links:
+            if any(ident == boss.id for boss in bosses):
+                into[ident].append((definition, unit))
 
     def flag_behind(tag, depth=0):
         """The flag that sets this tag off, or None when nothing but Link coming does."""
@@ -123,16 +133,16 @@ def main():
             last = i + 1 == len(series)
             kinds.append((VARIANTS.get(actor, actor), -1 if last else len(kinds) + 1, 0 if last else until))
     series_actors = set(index)
-    for actor in sorted(COUNTED):
+    for actor in sorted(COUNTED | COUNTED_DLC):
         if actor not in index:
             index[actor] = len(kinds)
             kinds.append((actor, -1, 0))
 
     rows, unknown, skipped = [], collections.Counter(), 0
-    for unit in field:
+    for unit in field + bosses:
         scales = unit.scales and unit.actor in series_actors
         counter = VARIANTS.get(unit.actor, unit.actor)
-        if counter not in COUNTED and not scales:
+        if counter not in COUNTED | COUNTED_DLC and not scales:
             continue
         if unit.master:
             skipped += 1

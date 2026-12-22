@@ -257,6 +257,18 @@ glm::vec2 Ui::Text(const std::string& text, const glm::vec2& position, float sca
     return Map::m_Font.AddTextToBatch(text, position, scale, color, align, maxWidth);
 }
 
+#ifdef COMPANION_LOG_CARDS
+void Ui::LogHints(const std::string& shown, const std::string& wanted)
+{
+    static std::string last;
+    if (last == shown + wanted)
+        return;
+    last = shown + wanted;
+    printf("HINTS\t%s\t%s\n", shown.c_str(), wanted.c_str());
+    fflush(stdout);
+}
+#endif
+
 void Ui::Footer(const std::vector<Hint>& allHints, const std::string& allContext)
 {
     const float bottom = Bottom();
@@ -290,6 +302,20 @@ void Ui::Footer(const std::vector<Hint>& allHints, const std::string& allContext
                 drop = i;
         hints.erase(hints.begin() + drop);
     }
+#ifdef BOTW_COMPANION
+    // The name of what is under the aim comes before the hints that matter least (0.2.19: the stick's)
+    for (size_t i = 0; i < hints.size() && !context.empty();)
+        if (hints[i].keep == 0 && TextWidth(context, HintScale) > room - hintsWidth() - 24.0f)
+            hints.erase(hints.begin() + i);
+        else
+            ++i;
+#endif
+#ifdef COMPANION_LOG_CARDS
+    std::string shown, wanted; // the simulator's check of the buttons against the footer
+    for (const Hint& hint : hints) shown += hint.buttons + "=" + hint.label + "|";
+    for (const Hint& hint : allHints) wanted += hint.buttons + "=" + hint.label + "|";
+    LogHints(shown, wanted);
+#endif
 #ifdef BOTW_COMPANION
     // The name is cut with "..." in the room the hints leave, and goes only when a few letters would not fit
     // (0.2.8: it went whole)

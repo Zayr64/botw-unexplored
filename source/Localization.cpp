@@ -163,6 +163,9 @@ namespace
         "Whole map", // HintFullMap
         "Next place", // HintNextPlace
         "Type", // HintType
+        "Nearest missing", // HintNearestMissing
+        "Move", // HintMove
+        "Reset zoom", // HintResetZoom
     };
 
     static_assert(sizeof(english) / sizeof(english[0]) == static_cast<size_t>(Localization::Text::Count), "English strings are incomplete");

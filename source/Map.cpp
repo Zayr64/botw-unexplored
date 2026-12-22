@@ -604,7 +604,11 @@ namespace
             return;
 
         const glm::vec2 center = Map::MapToScreen(position);
+#ifdef COMPANION_LOG_CARDS
+        const float pulse = 0.0f; // still, for the simulator to compare pictures
+#else
         const float pulse = std::sin(static_cast<float>(Ui::Frame()) * 0.09f);
+#endif
         const float radius = 23.0f + pulse * 3.0f;
         Ui::Shapes().AddRing(center, radius + 2.0f, radius + 7.0f, glm::vec4(Ui::Colors::Accent, 0.22f));
         Ui::Shapes().AddRing(center, radius - 1.5f, radius + 1.5f, glm::vec4(Ui::Colors::Accent, 1.0f));
@@ -663,10 +667,13 @@ namespace
         if (Map::m_ImageViewer->IsOpen())
         {
             add("B", Text::HintBack);
+            add("+", Text::HintExit); // it leaves the app here too (0.2.19)
             return;
         }
         if (ModalDialogOpen())
         {
+            if (Map::m_NoSavefileDialog->m_IsOpen) // it has two buttons
+                add("Left/Right", Text::HintMove);
             add("A", Text::HintSelect);
             add("+", Text::HintExit);
             return;
@@ -684,11 +691,18 @@ namespace
 #endif
         if (Map::m_Legend->m_IsOpen)
         {
+#ifdef BOTW_COMPANION
+            add("Up/Down", Text::HintMove, 0);
+#endif
             add("A", Text::HintShowHide);
 #ifdef BOTW_COMPANION
+            if (HasPlayerPosition())
+                add("Y", Text::HintLink);
             add("ZR", Text::HeroPath);
-#endif
+            add("B X", Text::HintClose, 2);
+#else
             add("B", Text::HintClose);
+#endif
         }
 #ifdef BOTW_COMPANION
         else if (MaterialLayer::Active() && !pins)
@@ -700,8 +714,7 @@ namespace
             if (HasPlayerPosition())
                 add("Y", Text::HintLink);
             add("B", s_Trip.on ? Text::HintBack : Text::HintFullMap);
-            if (s_Trip.on)
-                add("X", Text::HintFullMap);
+            add("X", s_Trip.on ? Text::HintFullMap : Text::HintLegend);
         }
 #endif
         else if (korokCard || objectCard)
@@ -739,7 +752,7 @@ namespace
             }
 #ifdef BOTW_COMPANION
             else
-                add("A", Text::HintAtAim);
+                add("A", Text::HintNearestMissing); // "At aim" until 0.2.18: it goes to it wherever it is
             if (HasPlayerPosition())
                 add("Y", Text::HintLink);
             if (!pins)
@@ -760,6 +773,9 @@ namespace
         }
         if (SavefileIO::GameIsRunning)
             add("-", Text::HintSync);
+#ifdef BOTW_COMPANION
+        add("LS", Text::HintResetZoom, 0);
+#endif
 #ifdef BOTW_COMPANION
         add("L R", Text::HintSection);
 #endif

@@ -82,14 +82,27 @@ int main()
     assert(high.at("Enemy_Bokoblin_Senior") == 202 && high.at("Enemy_Bokoblin_Dark") == 113);
     assert(high.at("Enemy_Moriblin_Senior") == 109 && high.at("Enemy_Moriblin_Dark") == 52);
     assert(high.at("Enemy_Lizalfos_Senior") == 103 && high.at("Enemy_Lizalfos_Dark") == 93);
-    // As many as the legend has: 40 Hinox and Stalnox, 40 Taluses and 4 Moldugas
+    // As many as the legend has: 40 Hinox and Stalnox, 40 Taluses and 4 Moldugas; and the Titan of the Expansion Pass
     int giants = 0, golems = 0;
     for (const auto& entry : high)
     {
         giants += entry.first.compare(0, 12, "Enemy_Giant_") == 0 ? entry.second : 0;
         golems += entry.first.compare(0, 12, "Enemy_Golem_") == 0 ? entry.second : 0;
     }
-    assert(giants == 40 && golems == 40 && high.at("Enemy_Sandworm") == 4);
+    assert(giants == 40 && golems == 41 && high.at("Enemy_Sandworm") == 4);
+    // The two bosses of the Expansion Pass: one place each, made by the flag of its quest and never removed
+    const auto boss = [&](const char* counter, const char* flag) {
+        int found = 0;
+        for (int i = 0; i < EnemyPlacesCount; ++i)
+            if (std::string(EnemyKinds[EnemyPlaces[i].kind].counter) == counter)
+            {
+                ++found;
+                assert(EnemyPlaces[i].from == ShrineFlags::Crc32(flag) && EnemyPlaces[i].until == 0 && !EnemyPlaces[i].scales);
+            }
+        return found;
+    };
+    assert(boss("Enemy_Golem_Fire_R", "BalladOfHeroGoron_Activated") == 1);
+    assert(boss("Enemy_SandwormR", "BalladOfHeroGerudo_Activated") == 1);
     assert(high.at("RemainsFire_Drone_A_01") == 18);
     printf("%d enemies, %d in shrines\n", EnemyPlacesCount, inShrines);
 }

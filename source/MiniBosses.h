@@ -26,6 +26,19 @@ namespace MiniBosses
     bool Has(const std::string& actor);        // whether it has a place now
     // `never`: whether these are the ones never defeated
     std::vector<Place> Places(const std::string& actor, bool& never);
-    std::string WhyNone(const std::string& actor); // what to say of one without a place now
+    // What to say of one without a place now, defeated `kills` times
+    std::string WhyNone(const std::string& actor, int kills);
+
+    // Whether an enemy of EXP can be fought now, and if not what it waits for (0.2.19)
+    enum class Status
+    {
+        Now,       // it has a place, or comes to Link on the road
+        BloodMoon, // all of them defeated until it
+        Quest,     // a quest, or the story, brings it
+        Level,     // the enemy level has not come to its type
+        Gone       // its quest is over, or stronger types took the place of its own
+    };
+    // `level`: with Status::Level, the enemy level it comes after
+    Status StatusOf(const std::string& actor, float& level);
 }
 #endif

@@ -383,7 +383,7 @@ int main()
                 section = 0;
                 Map::ShowArmor(armor.name, armor.picture, armor.points, armor.texts);
             }
-            // A or Y on EXP: where the enemy selected is (0.2.17)
+            // A on EXP: where the enemy selected is (0.2.17)
             CompendiumSection::BossRequest bosses;
             const bool bossesAsked = CompendiumSection::TakeBossRequest(bosses);
             if (bossesAsked && bosses.bosses.empty())

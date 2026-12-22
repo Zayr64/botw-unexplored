@@ -23,7 +23,11 @@ namespace
 void SwitchStyle::SelectionFrame(ShapeBatch& shapes, float left, float bottom, float right, float top, float radius,
                                  unsigned int frame, const glm::vec3& gap, float outset, float thickness)
 {
+#ifdef COMPANION_LOG_CARDS
+    const float pulse = 1.0f; // still, for the simulator to compare pictures
+#else
     const float pulse = 0.80f + 0.20f * std::sin(static_cast<float>(frame) * 0.10f);
+#endif
 #ifdef BOTW_COMPANION
     (void)radius;
     (void)gap;
@@ -141,6 +145,7 @@ std::string SwitchStyle::ButtonGlyphs(Font& font, const std::string& name)
     static const struct { const char* name; uint32_t first, second; } symbols[] = {
         {"A", 0xE0E0, 0}, {"B", 0xE0E1, 0}, {"X", 0xE0E2, 0}, {"Y", 0xE0E3, 0}, {"L", 0xE0E4, 0}, {"R", 0xE0E5, 0},
         {"ZL", 0xE0E6, 0}, {"ZR", 0xE0E7, 0}, {"+", 0xE0EF, 0}, {"-", 0xE0F0, 0}, {"<", 0xE0ED, 0}, {">", 0xE0EE, 0},
+        {"LS", 0xE104, 0}, // the left stick pressed
         {"Up/Down", 0xE0EB, 0xE0EC}, {"Left/Right", 0xE0ED, 0xE0EE}
     };
     for (const auto& symbol : symbols)

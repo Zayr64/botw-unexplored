@@ -101,6 +101,10 @@ namespace Ui
         int keep = 1; // when the bar has no room for every hint, the lowest go first
     };
     void Footer(const std::vector<Hint>& hints, const std::string& context);
+#ifdef COMPANION_LOG_CARDS
+    // The simulator only: the labels a footer shows and those it would with room for all, printed when they change
+    void LogHints(const std::string& shown, const std::string& wanted);
+#endif
 
     // A small label with a rounded background. `anchorRight`: x is its right edge. Returns its width.
     float Chip(const std::string& text, float x, float top, bool anchorRight, const glm::vec3* dotColor = nullptr);

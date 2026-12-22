@@ -55,7 +55,7 @@ namespace CompendiumSection
     };
     bool TakeArmorRequest(ArmorRequest& request);
 
-    // A or Y on an enemy of EXP (0.2.17): the ones with a place on the map now, in the order of the tab, and the one
+    // A on an enemy of EXP (0.2.17): the ones with a place on the map now, in the order of the tab, and the one
     // selected, to show first; or only what to say of one without a place. True once per press.
     struct BossRequest
     {
