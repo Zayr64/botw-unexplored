@@ -383,9 +383,12 @@ int main()
                 section = 0;
                 Map::ShowArmor(armor.name, armor.picture, armor.points, armor.texts);
             }
-            // A or Y on EXP: the mini-bosses missing (0.2.17)
+            // A or Y on EXP: where the enemy selected is (0.2.17)
             CompendiumSection::BossRequest bosses;
-            if (CompendiumSection::TakeBossRequest(bosses))
+            const bool bossesAsked = CompendiumSection::TakeBossRequest(bosses);
+            if (bossesAsked && bosses.bosses.empty())
+                Ui::Toast(bosses.none, true);
+            else if (bossesAsked)
             {
                 std::vector<Map::Boss> list;
                 for (const CompendiumSection::BossRequest::Boss& b : bosses.bosses)

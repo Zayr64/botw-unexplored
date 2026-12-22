@@ -932,7 +932,6 @@ namespace
     bool ReserveOnMap(const App& app);
     bool ReserveHasAreas(const App& app);
     bool ExpOnMap(const App& app);
-    bool ExpHasMissing(const App& app);
 #endif
 
     // What the buttons do right now: only the ones that do something on this tab and on the selected row.
@@ -971,8 +970,6 @@ namespace
                 hints.push_back({"Y", "best areas", 3});
             if (app.tab == 3 && ExpOnMap(app))
                 hints.push_back({"A", "show on map", 3});
-            if (app.tab == 3 && ExpHasMissing(app))
-                hints.push_back({"Y", "missing mini-bosses", 3});
             if (app.loaded.gameRunning)
                 hints.push_back({"-", "sync", 1}); // as on the map: only with the game running behind the app
 #else
@@ -1353,22 +1350,24 @@ namespace
     }
 
     // The dishes never made: a line each, the picture, the name and what goes in the pot, as many as fit on a page.
-    const float NewDishH = 58.0f;
+    const float NewDishH = 58.0f, PouchWarningH = 26.0f;
 
-    int NewDishesOnPage()
+    // With the whole pouch its warning takes a line above them (0.2.18: the last one was cut)
+    int NewDishesOnPage(const App& app)
     {
-        return std::max(1, static_cast<int>((ScreenH - FooterH - 8 - (HeaderH + 12 + 30 + 18)) / NewDishH));
+        const float top = HeaderH + 12 + 30 + 18 + (app.wholePouch ? PouchWarningH : 0.0f);
+        return std::max(1, static_cast<int>((ScreenH - FooterH - 8 - top) / NewDishH));
     }
 
     int NewDishPages(const App& app)
     {
         const int dishes = static_cast<int>(app.goals[app.cursor[0]].fresh.size());
-        return (dishes + NewDishesOnPage() - 1) / NewDishesOnPage();
+        return (dishes + NewDishesOnPage(app) - 1) / NewDishesOnPage(app);
     }
 
     void DrawNewDishes(const App& app, const Goal& g, float x, float top, float width)
     {
-        const int onPage = NewDishesOnPage(), pages = NewDishPages(app);
+        const int onPage = NewDishesOnPage(app), pages = NewDishPages(app);
         const int page = std::min(app.dishPage, std::max(0, pages - 1));
         for (int row = 0; row < onPage && page * onPage + row < static_cast<int>(g.fresh.size()); row++)
         {
@@ -1453,13 +1452,13 @@ namespace
         Text(Fit(heading, 0.40f, width), x, y, 0.40f, TextDim);
         if (app.wholePouch)
         {
-            // Beside the heading when there is room, else under it.
+            // Beside the heading when there is room, else under it; over the new dishes always under, as their pages count.
             const std::string warn = "Whole pouch: may use what the Reserve tab holds back";
-            if (Width(heading, 0.40f) + 32 + Width(warn, SmallText) <= width)
+            if (g.kind != GoalKind::New && Width(heading, 0.40f) + 32 + Width(warn, SmallText) <= width)
                 Text(warn, ScreenW - 40, y, SmallText, Warn, ALIGN_RIGHT);
             else
             {
-                y += 26;
+                y += PouchWarningH;
                 Text(Fit(warn, SmallText, width), x, y, SmallText, Warn);
             }
         }
@@ -2622,37 +2621,38 @@ namespace
                    ? app.level->flags[app.levelRows[i].index].actor : "";
     }
 
-    // Whether the enemy selected has places left on the map, and whether a mini-boss does at all
+    // Whether the enemy selected has a place on the map now
     bool ExpOnMap(const App& app)
     {
-        return MiniBosses::Count(ExpSelected(app)) > 0;
+        return MiniBosses::Has(ExpSelected(app));
     }
 
-    bool ExpHasMissing(const App& app)
+    // A or Y: the map, with the nearest of the enemy selected in the middle and the others of EXP by ZL and ZR, in the
+    // order of the tiles; or why there is none (0.2.18)
+    void ExpShowOnMap(const App& app)
     {
-        for (const LevelRow& row : app.levelRows)
-            if (!MiniBosses::IsLynel(app.level->flags[row.index].actor) &&
-                MiniBosses::Count(app.level->flags[row.index].actor) > 0)
-                return true;
-        return false;
-    }
-
-    // Every enemy with places left, in the order of the tiles, for the map; the one selected first, or all together
-    CompendiumSection::BossRequest ExpBosses(const App& app, bool selected)
-    {
+        const std::string selected = ExpSelected(app);
+        if (selected.empty())
+            return;
+        if (!MiniBosses::Has(selected))
+        {
+            g_bossRequest = CompendiumSection::BossRequest();
+            g_bossRequest.none = std::string(NameOf(app, Crc32(selected.c_str()))) + ": " + MiniBosses::WhyNone(selected);
+            return;
+        }
         CompendiumSection::BossRequest request;
         for (const LevelRow& row : app.levelRows)
         {
             const LevelFlag& f = app.level->flags[row.index];
-            if (MiniBosses::Count(f.actor) == 0)
+            if (!MiniBosses::Has(f.actor))
                 continue;
-            if (selected && ExpSelected(app) == f.actor)
+            if (selected == f.actor)
                 request.first = static_cast<int>(request.bosses.size());
             request.bosses.push_back({f.actor, NameOf(app, Crc32(f.actor)),
                                       std::to_string(app.levelPlan->flags[row.index].kills) + "/" + std::to_string(f.max),
                                       Icons::EnemyPath(f.actor)});
         }
-        return request;
+        g_bossRequest = request;
     }
 #endif
 
@@ -2808,10 +2808,8 @@ namespace
             ReserveShowOnMap(app); // 0.2.15
         if ((down & HidNpadButton_Y) && app.tab == 1 && app.plan)
             g_areasRequest = ReserveMissing(app); // 0.2.16
-        if ((down & HidNpadButton_A) && app.tab == 3 && ExpOnMap(app))
-            g_bossRequest = ExpBosses(app, true); // 0.2.17
-        else if ((down & HidNpadButton_Y) && app.tab == 3 && ExpHasMissing(app))
-            g_bossRequest = ExpBosses(app, false);
+        if ((down & (HidNpadButton_A | HidNpadButton_Y)) && app.tab == 3)
+            ExpShowOnMap(app);
         if ((down & HidNpadButton_X) && app.tab != 3 && app.tab != 4 && app.tab != 2)
         {
 #else
@@ -3069,7 +3067,7 @@ bool CompendiumSection::TakeArmorRequest(ArmorRequest& request)
 
 bool CompendiumSection::TakeBossRequest(BossRequest& request)
 {
-    if (g_bossRequest.bosses.empty())
+    if (g_bossRequest.bosses.empty() && g_bossRequest.none.empty())
         return false;
     request = g_bossRequest;
     g_bossRequest = BossRequest();

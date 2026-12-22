@@ -12,10 +12,13 @@
 #include "Graphics/LineRenderer.h"
 #include "Graphics/Quad.h"
 #include "Graphics/ShapeBatch.h"
+#include "HinoxWeapons.h"
 #include "Map.h"
 #include "MapObject.hpp"
 #include "MaterialAreas.h"
 #include "MaterialPlaces.h"
+#include "ObjectTypes.h"
+#include "SavefileIO.h"
 #include "SwitchStyle.h"
 #include "Ui.h"
 
@@ -64,7 +67,12 @@ namespace
 
     // The places of its own (0.2.17); their pictures are in s_Pictures, the set shown is s_Source and the place s_Stop
     std::vector<MaterialLayer::PlaceSet> s_Sets;
+    std::vector<std::string> s_PicturePaths; // of s_Pictures, each made when a set that has it is shown
+    std::vector<Data::PlacePoint> s_SetPoints; // the places of the set shown, when they are drawn together
     bool s_OverMap = false;
+    // The weapons of the Hinox the map went to, for the panel (0.2.18; with a card open it would be out of the middle)
+    int s_Weapons[Data::HinoxMostWeapons] = {-1, -1, -1};
+    TexturedQuad* s_WeaponPictures[Data::HinoxMostWeapons] = {};
 
     glm::vec2 OnMap(const Data::PlacePoint& p)
     {
@@ -79,6 +87,17 @@ namespace
     const Data::PlacePoint* Points()
     {
         return Data::PlacePoints + Group().first;
+    }
+
+    bool Together()
+    {
+        return !s_Sets.empty() && s_Sets[static_cast<size_t>(s_Source)].together;
+    }
+
+    // Whether what is shown is drawn as marks with their number: a material's points, or places together
+    bool HasMarks()
+    {
+        return s_Sets.empty() ? s_SourceCount > 0 && Group().kind == Data::PlaceKind::Points : Together();
     }
 
     std::string Thousands(int n)
@@ -121,7 +140,8 @@ namespace
             return;
         const bool first = s_MarksStep == NoStep;
         s_MarksStep = step;
-        s_Marks = Data::ClusterPlaces(Points(), Group().count, ClusterMetres(step));
+        s_Marks = Together() ? Data::ClusterPlaces(s_SetPoints.data(), static_cast<int>(s_SetPoints.size()), ClusterMetres(step))
+                             : Data::ClusterPlaces(Points(), Group().count, ClusterMetres(step));
         std::sort(s_Marks.begin(), s_Marks.end(), [](const Data::PlaceCluster& a, const Data::PlaceCluster& b) {
             return glm::distance(OnMap(a.at), s_From) < glm::distance(OnMap(b.at), s_From);
         });
@@ -162,6 +182,8 @@ namespace
         Ui::FlushShapes(Map::m_ProjectionMatrix);
     }
 
+    bool DrawPicture(int material, const glm::vec2& at, float size, glm::mat4* projection, glm::mat4* view);
+
     void RenderMarks()
     {
         PrepareMarks();
@@ -184,7 +206,11 @@ namespace
             flushSome();
         }
         Ui::FlushShapes(Map::m_ProjectionMatrix);
-        if (Icons::m_Texture != nullptr && Icons::m_Texture->m_Width > 0)
+        if (Together())
+            for (const Data::PlaceCluster* mark : seen)
+                DrawPicture(s_Sets[static_cast<size_t>(s_Source)].places[0].picture, OnMap(mark->at),
+                            IconPixels / Map::m_Zoom, &Map::m_ProjectionMatrix, &Map::m_ViewMatrix);
+        else if (Icons::m_Texture != nullptr && Icons::m_Texture->m_Width > 0)
         {
             Icons::m_Mesh.Clear();
             Icons::m_Scale = IconPixels / Map::m_Zoom / static_cast<float>(Icons::m_Texture->m_Width);
@@ -231,12 +257,72 @@ namespace
         s_MarksStep = NoStep;
         s_Area = 0;
         s_Sets.clear();
+        s_PicturePaths.clear();
+        s_SetPoints.clear();
         s_OverMap = false;
+        for (int i = 0; i < Data::HinoxMostWeapons; ++i)
+        {
+            s_Weapons[i] = -1;
+            delete s_WeaponPictures[i];
+            s_WeaponPictures[i] = nullptr;
+        }
     }
 
     const std::vector<MaterialLayer::Place>& SetPlaces()
     {
         return s_Sets[static_cast<size_t>(s_Source)].places;
+    }
+
+    // What the set shown needs: its pictures and, for places together, their points
+    void TakeSet()
+    {
+        s_SetPoints.clear();
+        for (size_t set = 0; set < s_Sets.size(); ++set)
+        {
+            if (!s_OverMap && static_cast<int>(set) != s_Source)
+                continue;
+            for (const MaterialLayer::Place& place : s_Sets[set].places)
+            {
+                TexturedQuad*& picture = s_Pictures[static_cast<size_t>(place.picture)];
+                std::string& path = s_PicturePaths[static_cast<size_t>(place.picture)];
+                if (picture == nullptr && !path.empty() && access(path.c_str(), R_OK) == 0)
+                {
+                    picture = new TexturedQuad();
+                    picture->Create(path);
+                }
+                path.clear(); // looked for once
+                if (Together())
+                    s_SetPoints.push_back({place.at.x / UnitsPerMetre, -place.at.y / UnitsPerMetre});
+            }
+        }
+    }
+
+    // What hangs from the Hinox the map went to, as on its card (ObjectInfo)
+    void TakeWeapons()
+    {
+        const MaterialLayer::Place* const place = s_OverMap ? nullptr : MaterialLayer::CurrentPlace();
+        const Data::HinoxNecklace* const necklace =
+            place != nullptr && place->hash != 0 && place->type == static_cast<int>(Data::ObjectType::Hinox)
+                ? Data::FindHinoxNecklace(place->hash) : nullptr;
+        for (int i = 0; i < Data::HinoxMostWeapons; ++i)
+        {
+            const int weapon = necklace == nullptr ? -1
+                : Data::HinoxWeaponAt(*necklace, i, SavefileIO::CurrentState.weaponLevel);
+            if (weapon == s_Weapons[i])
+                continue;
+            s_Weapons[i] = weapon;
+            delete s_WeaponPictures[i];
+            s_WeaponPictures[i] = nullptr;
+            if (weapon < 0)
+                continue;
+            const std::string path = std::string("sdmc:/switch/botw-compendium/icons/items/") +
+                                     Data::HinoxWeaponTable[weapon].actor + ".png";
+            if (access(path.c_str(), R_OK) == 0)
+            {
+                s_WeaponPictures[i] = new TexturedQuad();
+                s_WeaponPictures[i]->Create(path);
+            }
+        }
     }
 
     // The map to the area of s_Area, with the pictures of what it has.
@@ -559,14 +645,9 @@ bool MaterialLayer::ShowPlaces(const std::vector<PlaceSet>& sets, const std::vec
         std::sort(set.places.begin(), set.places.end(), [](const Place& a, const Place& b) {
             return glm::distance(a.at, s_From) < glm::distance(b.at, s_From);
         });
-    for (const std::string& path : pictures)
-    {
-        s_Pictures.push_back(nullptr);
-        if (access(path.c_str(), R_OK) != 0)
-            continue;
-        s_Pictures.back() = new TexturedQuad();
-        s_Pictures.back()->Create(path);
-    }
+    s_PicturePaths = pictures;
+    s_Pictures.assign(pictures.size(), nullptr);
+    TakeSet();
     return true;
 }
 
@@ -577,7 +658,12 @@ bool MaterialLayer::OverMap()
 
 const MaterialLayer::Place* MaterialLayer::CurrentPlace()
 {
-    return s_Sets.empty() ? nullptr : &SetPlaces()[static_cast<size_t>(s_Stop)];
+    return s_Sets.empty() || Together() ? nullptr : &SetPlaces()[static_cast<size_t>(s_Stop)];
+}
+
+bool MaterialLayer::ShowsPlaces()
+{
+    return !s_Sets.empty();
 }
 
 std::string MaterialLayer::PlaceName()
@@ -599,16 +685,19 @@ void MaterialLayer::Locate()
     s_MarksStep = NoStep;
     s_Stop = 0;
     if (!s_Sets.empty())
+        TakeSet();
+    TakeWeapons();
+    if (HasMarks())
+    {
+        PrepareMarks();
+        return;
+    }
+    if (!s_Sets.empty())
     {
         s_Target = CurrentPlace()->at;
         return;
     }
     const Data::PlaceGroup& group = Group();
-    if (group.kind == Data::PlaceKind::Points)
-    {
-        PrepareMarks();
-        return;
-    }
     float best = -1.0f; // the nearest part of the route or region
     for (int i = 0; i + 1 < group.count; i += 2)
     {
@@ -647,7 +736,8 @@ void MaterialLayer::StepSource(int step)
 
 bool MaterialLayer::HasStops()
 {
-    return ShowsAreas() ? s_Areas.size() > 1 : !s_Sets.empty() ? SetPlaces().size() > 1 : Active() && s_Marks.size() > 1;
+    return ShowsAreas() ? s_Areas.size() > 1
+         : !s_Sets.empty() && !Together() ? SetPlaces().size() > 1 : Active() && s_Marks.size() > 1;
 }
 
 void MaterialLayer::StepStop(int step)
@@ -661,11 +751,13 @@ void MaterialLayer::StepStop(int step)
         GoToArea();
         return;
     }
-    const int count = static_cast<int>(s_Sets.empty() ? s_Marks.size() : SetPlaces().size());
+    const bool marks = HasMarks();
+    const int count = static_cast<int>(marks ? s_Marks.size() : SetPlaces().size());
     s_Stop = ((s_Stop + step) % count + count) % count;
-    if (!s_Sets.empty())
+    if (!marks)
     {
         s_Target = CurrentPlace()->at;
+        TakeWeapons();
         return;
     }
     s_Target = OnMap(s_Marks[static_cast<size_t>(s_Stop)].at);
@@ -693,14 +785,14 @@ void MaterialLayer::Render()
         return;
     if (ShowsAreas())
         RenderAreas();
+    else if (HasMarks())
+        RenderMarks();
     else if (!s_Sets.empty())
         RenderPlaces();
     else if (Group().kind == Data::PlaceKind::Route)
         RenderRoute();
-    else if (Group().kind == Data::PlaceKind::Region)
-        RenderRegion();
     else
-        RenderMarks();
+        RenderRegion();
 }
 
 void MaterialLayer::RenderPanel(float edge)
@@ -715,26 +807,42 @@ void MaterialLayer::RenderPanel(float edge)
     constexpr float Pad = 12.0f, Box = 48.0f, NameScale = 0.44f, LineScale = Ui::CardSmall;
     const PlaceSet* const set = s_Sets.empty() ? nullptr : &s_Sets[static_cast<size_t>(s_Source)];
     const std::string name = set ? set->name : s_Material.name, amount = set ? set->amount : s_Material.amount;
-    TexturedQuad* const picture = set ? s_Pictures[static_cast<size_t>(CurrentPlace()->picture)] : s_Picture;
-    std::string source = set ? set->label : Group().label;
-    if (set ? !s_OverMap : Group().kind == Data::PlaceKind::Points)
+    const Place* const current = CurrentPlace();
+    TexturedQuad* const picture = set ? s_Pictures[static_cast<size_t>((current ? *current : set->places[0]).picture)]
+                                      : s_Picture;
+    std::string source = current && !current->text.empty() ? current->text : set ? set->label : Group().label;
+    if (set ? !s_OverMap && !(current && !current->text.empty()) : Group().kind == Data::PlaceKind::Points)
         source += "  " + Thousands(set ? static_cast<int>(set->places.size()) : Group().count);
     std::string place;
     if (set || !s_Marks.empty())
     {
-        const glm::vec2 at = set ? CurrentPlace()->at : OnMap(s_Marks[static_cast<size_t>(s_Stop)].at);
+        const glm::vec2 at = current ? current->at : OnMap(s_Marks[static_cast<size_t>(s_Stop)].at);
         const std::string distance = DistanceText(glm::distance(at, s_From) / UnitsPerMetre);
         // Over the map each place is a set of its own
         const int stop = s_OverMap ? s_Source : s_Stop;
-        const int stops = s_OverMap ? s_SourceCount : static_cast<int>(set ? set->places.size() : s_Marks.size());
+        const int stops = s_OverMap ? s_SourceCount : static_cast<int>(current ? set->places.size() : s_Marks.size());
         place = stops > 1 ? "Nearest " + std::to_string(stop + 1) + " of " + std::to_string(stops) + "  " + distance : distance;
     }
     const float nameWidth = Ui::TextWidth(name, NameScale);
     const float amountWidth = amount.empty() ? 0.0f : Ui::TextWidth(amount, NameScale) + 14.0f;
-    const float dots = s_SourceCount > 1 ? 14.0f * static_cast<float>(s_SourceCount) + 6.0f : 0.0f;
-    const float inner = std::max(std::max(nameWidth + amountWidth, Ui::TextWidth(source, LineScale) + dots),
-                                 Ui::TextWidth(place, LineScale));
-    const float left = edge + 16.0f, top = Ui::Top() - 16.0f, height = place.empty() ? 72.0f : 92.0f;
+    // Which of the sources: as dots, or in numbers when there are too many
+    constexpr int MostDots = 8;
+    const std::string sourceOf = s_SourceCount > MostDots
+        ? std::to_string(s_Source + 1) + "/" + std::to_string(s_SourceCount) : std::string();
+    const float dots = s_SourceCount > MostDots ? Ui::TextWidth(sourceOf, LineScale) + 24.0f
+                       : s_SourceCount > 1 ? 14.0f * static_cast<float>(s_SourceCount) + 6.0f : 0.0f;
+    float inner = std::max(std::max(nameWidth + amountWidth, Ui::TextWidth(source, LineScale) + dots),
+                           Ui::TextWidth(place, LineScale));
+    constexpr float WeaponRow = 32.0f;
+    int weapons = 0;
+    for (int weapon : s_Weapons)
+        if (weapon >= 0)
+        {
+            ++weapons;
+            inner = std::max(inner, Ui::TextWidth(Data::HinoxWeaponTable[weapon].name, LineScale));
+        }
+    const float left = edge + 16.0f, top = Ui::Top() - 16.0f, head = place.empty() ? 72.0f : 92.0f;
+    const float height = head + (weapons > 0 ? WeaponRow * static_cast<float>(weapons) + 8.0f : 0.0f);
     const float textLeft = left + Pad + Box + 12.0f, right = textLeft + inner + 16.0f;
     Ui::Shapes().AddRoundedRect(left, top - height, right, top, SwitchStyle::Corner(12.0f), Ui::Colors::Bar);
     const bool hasPicture = picture != nullptr && picture->m_Texture && picture->m_Texture->m_Height > 0;
@@ -743,7 +851,7 @@ void MaterialLayer::RenderPanel(float edge)
         picture->m_ProjectionMatrix = Ui::Projection();
         picture->m_ViewMatrix = nullptr;
         picture->m_Scale = Box / static_cast<float>(std::max(picture->m_Texture->m_Width, picture->m_Texture->m_Height));
-        picture->m_Position = glm::vec2(left + Pad + Box * 0.5f, top - height * 0.5f);
+        picture->m_Position = glm::vec2(left + Pad + Box * 0.5f, top - head * 0.5f);
     }
     float baseline = top - 29.0f;
     Ui::Text(name, glm::vec2(textLeft, baseline), NameScale, Ui::Colors::Text);
@@ -751,13 +859,35 @@ void MaterialLayer::RenderPanel(float edge)
         Ui::Text(amount, glm::vec2(textLeft + nameWidth + 14.0f, baseline), NameScale, Ui::Colors::Gold);
     baseline -= 26.0f;
     Ui::Text(source, glm::vec2(textLeft, baseline), LineScale, Ui::Colors::Accent);
-    for (int i = 0; s_SourceCount > 1 && i < s_SourceCount; ++i) // which of the sources, as dots
+    if (!sourceOf.empty())
+        Ui::Text(sourceOf, glm::vec2(right - 16.0f, baseline), LineScale, Ui::Colors::TextDim, ALIGN_RIGHT);
+    for (int i = 0; s_SourceCount > 1 && s_SourceCount <= MostDots && i < s_SourceCount; ++i)
         Ui::Shapes().AddCircle(glm::vec2(textLeft + Ui::TextWidth(source, LineScale) + 14.0f + 14.0f * static_cast<float>(i),
                                          baseline + 6.0f), i == s_Source ? 4.5f : 3.0f,
                                glm::vec4(i == s_Source ? Ui::Colors::Accent : Ui::Colors::TextDim, 1.0f));
     if (!place.empty())
         Ui::Text(place, glm::vec2(textLeft, baseline - 23.0f), LineScale, Ui::Colors::TextDim);
+    std::vector<std::pair<TexturedQuad*, float>> hanging;
+    float middle = top - head - WeaponRow * 0.5f;
+    for (int i = 0; i < Data::HinoxMostWeapons; ++i)
+    {
+        if (s_Weapons[i] < 0)
+            continue;
+        Ui::Text(Data::HinoxWeaponTable[s_Weapons[i]].name,
+                 glm::vec2(textLeft, middle - SwitchStyle::CapHeight(Map::m_Font, LineScale) * 0.5f), LineScale, Ui::Colors::Text);
+        if (s_WeaponPictures[i] != nullptr && s_WeaponPictures[i]->m_Texture && s_WeaponPictures[i]->m_Texture->m_Height > 0)
+            hanging.push_back({s_WeaponPictures[i], middle});
+        middle -= WeaponRow;
+    }
     Ui::FlushShapes();
+    for (const auto& weapon : hanging)
+    {
+        weapon.first->m_ProjectionMatrix = Ui::Projection();
+        weapon.first->m_ViewMatrix = nullptr;
+        weapon.first->m_Scale = 30.0f / static_cast<float>(std::max(weapon.first->m_Texture->m_Width, weapon.first->m_Texture->m_Height));
+        weapon.first->m_Position = glm::vec2(left + Pad + Box * 0.5f, weapon.second);
+        weapon.first->Render();
+    }
     if (hasPicture)
         picture->Render();
 }

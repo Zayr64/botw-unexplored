@@ -2,13 +2,22 @@
 #include "MiniBosses.h"
 
 #include "BossTypes.h"
+#include "EnemyPlaces.h"
+#include "HiddenShrines.h"
 #include "Lynels.h"
 #include "Map.h"
 #include "MapObject.hpp"
 #include "SavefileIO.h"
+#include "ShrineTexts.h"
+
+#include <algorithm>
+
+#include <glm/geometric.hpp>
 
 namespace
 {
+    constexpr float MapScale = 0.25f; // the map's units in a metre
+
     // The enemy of each type, by its actor, as in cook-data.txt.
     const char* ActorOf(Data::BossType type)
     {
@@ -42,55 +51,174 @@ namespace
         return "";
     }
 
-    template <typename Visit>
-    void EachPlace(const std::string& actor, Visit visit)
+    bool IsLynel(const std::string& actor)
     {
-        if (!SavefileIO::LoadedSavefile)
-            return;
+        return actor.compare(0, 12, "Enemy_Lynel_") == 0;
+    }
+
+    // The mini-bosses never defeated
+    template <typename Visit>
+    void EachNever(const std::string& actor, Visit visit)
+    {
         if (actor.compare(0, 12, "Enemy_Giant_") == 0)
         {
             for (int i = 0; i < Data::HinoxesCount; ++i)
                 if (!Map::m_Hinoxes[i].m_Found && actor == ActorOf(Data::FindBossType(Data::Hinoxes[i].hash)))
-                    visit(Map::m_Hinoxes[i].m_Position, Data::ObjectType::Hinox, Data::Hinoxes[i].hash);
+                    visit({Map::m_Hinoxes[i].m_Position, Data::ObjectType::Hinox, Data::Hinoxes[i].hash, ""});
         }
         else if (actor.compare(0, 12, "Enemy_Golem_") == 0)
         {
             for (int i = 0; i < Data::TalusesCount; ++i)
                 if (!Map::m_Taluses[i].m_Found && actor == ActorOf(Data::FindBossType(Data::Taluses[i].hash)))
-                    visit(Map::m_Taluses[i].m_Position, Data::ObjectType::Talus, Data::Taluses[i].hash);
+                    visit({Map::m_Taluses[i].m_Position, Data::ObjectType::Talus, Data::Taluses[i].hash, ""});
         }
         else if (actor == "Enemy_Sandworm")
         {
             for (int i = 0; i < Data::MoldugasCount; ++i)
                 if (!Map::m_Moldugas[i].m_Found)
-                    visit(Map::m_Moldugas[i].m_Position, Data::ObjectType::Molduga, Data::Moldugas[i].hash);
+                    visit({Map::m_Moldugas[i].m_Position, Data::ObjectType::Molduga, Data::Moldugas[i].hash, ""});
         }
-        else if (MiniBosses::IsLynel(actor) && !Map::m_LoadMasterMode) // there the types are others: not known (ObjectInfo)
+    }
+
+    enum class Now
+    {
+        There,
+        Defeated, // until the next Blood Moon
+        Removed,  // by the flag of a quest
+        NotYet,   // its flag, or its shrine, has not come
+    };
+
+    Now StateOf(const Data::EnemyPlace& place)
+    {
+        if (place.until != 0 && SavefileIO::IsProgressFlagSet(place.until))
+            return Now::Removed;
+        if (place.from != 0 && !SavefileIO::IsProgressFlagSet(place.from))
+            return Now::NotYet;
+        const Data::HiddenShrine* hidden = place.shrine != 0 ? Data::FindHiddenShrine(place.shrine) : nullptr;
+        if (hidden != nullptr && hidden->flag != 0 && !SavefileIO::IsProgressFlagSet(hidden->flag))
+            return Now::NotYet;
+        return SavefileIO::IsProgressFlagSet(place.hash) ? Now::Defeated : Now::There;
+    }
+
+    // Every place of an enemy of this type, there now or not
+    template <typename Visit>
+    void EachPlace(const std::string& actor, Visit visit)
+    {
+        if (IsLynel(actor))
         {
-            for (int i = 0; i < Data::LynelsCount; ++i)
-                if (!Map::m_Lynels[i].m_Excluded && !Map::m_Lynels[i].m_Found &&
+            for (int i = 0; i < Data::LynelsCount && !Map::m_LoadMasterMode; ++i) // there the types are others: not known
+                if (!Map::m_Lynels[i].m_Excluded &&
                     actor == ActorOf(Data::LynelTypeAt(Data::Lynels[i], SavefileIO::CurrentState.enemyLevel)))
-                    visit(Map::m_Lynels[i].m_Position, Data::ObjectType::Lynel, Data::Lynels[i].hash);
+                    visit(Map::m_Lynels[i].m_Position, uint32_t(0), Map::m_Lynels[i].m_Found ? Now::Defeated : Now::There);
+            return;
         }
+        std::vector<bool> kinds; // those that count for it
+        bool any = false;
+        for (int i = 0; i < Data::EnemyKindsCount; ++i)
+        {
+            kinds.push_back(actor == Data::EnemyKinds[i].counter);
+            any = any || kinds.back();
+        }
+        for (int i = 0; i < Data::EnemyPlacesCount && any; ++i)
+        {
+            const Data::EnemyPlace& place = Data::EnemyPlaces[i];
+            if ((place.scales && Map::m_LoadMasterMode) ||
+                !kinds[static_cast<size_t>(Data::EnemyKindAt(place, SavefileIO::CurrentState.enemyLevel))])
+                continue;
+            visit(glm::vec2(place.x, -place.z) * MapScale, place.shrine, StateOf(place));
+        }
+    }
+
+    // A Hinox by its place, for the weapons it has
+    uint32_t HinoxAt(const glm::vec2& at)
+    {
+        for (int i = 0; i < Data::HinoxesCount; ++i)
+            if (glm::distance(Map::m_Hinoxes[i].m_Position, at) < 1.0f)
+                return Data::Hinoxes[i].hash;
+        return 0;
+    }
+
+    void SetShrine(MiniBosses::Place& place, uint32_t shrine)
+    {
+        for (int i = 0; i < Data::ShrineCount; ++i)
+            if (Data::Shrines[i].hash == shrine)
+            {
+                place.at = Map::m_Shrines[i].m_Position;
+                place.shrine = Data::Shrines[i].displayName;
+            }
+        for (int i = 0; i < Data::DLCShrineCount; ++i)
+            if (Data::DLCShrines[i].hash == shrine)
+            {
+                place.at = Map::m_DLCShrines[i].m_Position;
+                const ShrineTexts::Entry* const texts = ShrineTexts::Find(shrine);
+                place.shrine = texts != nullptr ? texts->name : "DLC shrine";
+            }
     }
 }
 
-bool MiniBosses::IsLynel(const std::string& actor)
+bool MiniBosses::IsMiniBoss(const std::string& actor)
 {
-    return actor.compare(0, 12, "Enemy_Lynel_") == 0;
+    return actor.compare(0, 12, "Enemy_Giant_") == 0 || actor.compare(0, 12, "Enemy_Golem_") == 0 ||
+           actor == "Enemy_Sandworm";
 }
 
-int MiniBosses::Count(const std::string& actor)
+bool MiniBosses::Has(const std::string& actor)
 {
-    int count = 0;
-    EachPlace(actor, [&](const glm::vec2&, Data::ObjectType, uint32_t) { ++count; });
-    return count;
+    if (!SavefileIO::LoadedSavefile)
+        return false;
+    bool has = false;
+    EachNever(actor, [&](const Place&) { has = true; });
+    if (!has)
+        EachPlace(actor, [&](const glm::vec2&, uint32_t, Now now) { has = has || now == Now::There; });
+    return has;
 }
 
-std::vector<MiniBosses::Place> MiniBosses::Places(const std::string& actor)
+std::vector<MiniBosses::Place> MiniBosses::Places(const std::string& actor, bool& never)
 {
     std::vector<Place> places;
-    EachPlace(actor, [&](const glm::vec2& at, Data::ObjectType type, uint32_t hash) { places.push_back({at, type, hash}); });
+    never = false;
+    if (!SavefileIO::LoadedSavefile)
+        return places;
+    EachNever(actor, [&](const Place& place) { places.push_back(place); });
+    never = !places.empty();
+    if (never)
+        return places;
+    const bool hinox = actor.compare(0, 12, "Enemy_Giant_") == 0;
+    EachPlace(actor, [&](const glm::vec2& at, uint32_t shrine, Now now) {
+        if (now != Now::There)
+            return;
+        Place place = {at, Data::ObjectType::Hinox, hinox ? HinoxAt(at) : 0, ""};
+        if (shrine != 0)
+        {
+            SetShrine(place, shrine);
+            // More than one in the same shrine are one place to go to
+            if (std::any_of(places.begin(), places.end(), [&](const Place& other) { return other.shrine == place.shrine; }))
+                return;
+        }
+        places.push_back(place);
+    });
     return places;
+}
+
+std::string MiniBosses::WhyNone(const std::string& actor)
+{
+    int defeated = 0, removed = 0, notYet = 0;
+    EachPlace(actor, [&](const glm::vec2&, uint32_t, Now now) {
+        defeated += now == Now::Defeated;
+        removed += now == Now::Removed;
+        notYet += now == Now::NotYet;
+    });
+    if (defeated > 0)
+        return "all defeated until the Blood Moon";
+    if (removed > 0)
+        return "no longer on the map, its quest is over";
+    if (notYet > 0)
+        return "not on the map yet";
+    // A type that others become, or give way to, as the level rises
+    bool scales = IsLynel(actor);
+    for (int i = 0; i < Data::EnemyKindsCount; ++i)
+        scales = scales || (actor == Data::EnemyKinds[i].counter &&
+                            (Data::EnemyKinds[i].next >= 0 || (i > 0 && Data::EnemyKinds[i - 1].next == i)));
+    return scales ? "none at this enemy level" : "no place of its own on the map";
 }
 #endif

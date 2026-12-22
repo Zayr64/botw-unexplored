@@ -55,8 +55,8 @@ namespace CompendiumSection
     };
     bool TakeArmorRequest(ArmorRequest& request);
 
-    // A on a mini-boss of EXP, or Y there for all of them (0.2.17): the ones with places left on the map, in the order
-    // of the tab, and the one to show first (-1: all). True once per press.
+    // A or Y on an enemy of EXP (0.2.17): the ones with a place on the map now, in the order of the tab, and the one
+    // selected, to show first; or only what to say of one without a place. True once per press.
     struct BossRequest
     {
         struct Boss
@@ -68,6 +68,7 @@ namespace CompendiumSection
         };
         std::vector<Boss> bosses;
         int first = -1;
+        std::string none;
     };
     bool TakeBossRequest(BossRequest& request);
 

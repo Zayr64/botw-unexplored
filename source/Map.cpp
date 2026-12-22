@@ -339,7 +339,8 @@ namespace
             return;
         Map::CloseInfoPanels();
         s_Stack.clear();
-        if (place->hash == 0)
+        // An enemy's panel says enough, and with no card beside it the place is in the middle of the screen (0.2.18)
+        if (place->hash == 0 || !MaterialLayer::OverMap())
             return;
         std::vector<MapEntry> entries;
         CollectObjects(entries);
@@ -353,8 +354,8 @@ namespace
         s_PlaceCard = {best->type, best->hash, best->position};
         s_HasPlaceCard = true;
         OpenObject(*best);
-        if (MaterialLayer::OverMap()) // no panel beside this card: it says what is there, not what it was opened for
-            Ui::Toast(MaterialLayer::PlaceName());
+        // No panel beside this card: it says what is there, not what it was opened for
+        Ui::Toast(MaterialLayer::PlaceName());
     }
 #endif
 
@@ -695,7 +696,7 @@ namespace
             if (MaterialLayer::HasStops())
                 add("A", MaterialLayer::ShowsAreas() ? Text::HintNextArea : Text::HintNext);
             if (MaterialLayer::SourceCount() > 1)
-                add("ZL ZR", MaterialLayer::CurrentPlace() ? Text::HintType : Text::HintSource, 2);
+                add("ZL ZR", MaterialLayer::ShowsPlaces() ? Text::HintType : Text::HintSource, 2);
             if (HasPlayerPosition())
                 add("Y", Text::HintLink);
             add("B", s_Trip.on ? Text::HintBack : Text::HintFullMap);
@@ -779,9 +780,9 @@ namespace
 #ifdef BOTW_COMPANION
             if (MaterialLayer::Active())
             {
-                // Beside the card of a mini-boss; the card of a chest or a shrine says enough by itself
-                if (!LeftPanelOpen() || !MaterialLayer::OverMap())
-                    MaterialLayer::RenderPanel(Ui::Left() + (LeftPanelOpen() ? Ui::PanelWidth : 0.0f));
+                // The card of a chest or a shrine says enough by itself
+                if (!LeftPanelOpen())
+                    MaterialLayer::RenderPanel(Ui::Left());
             }
             else
 #endif
@@ -2090,7 +2091,7 @@ void Map::ShowArmor(const std::string& name, const std::string& picture, const s
     std::vector<MaterialLayer::PlaceSet> sets;
     for (size_t i = 0; i < worldPoints.size() && i < texts.size(); ++i)
     {
-        MaterialLayer::Place place = {glm::vec2(worldPoints[i].x, -worldPoints[i].y) * MapScale, 0, 0, 0};
+        MaterialLayer::Place place = {glm::vec2(worldPoints[i].x, -worldPoints[i].y) * MapScale, 0, 0, 0, ""};
         const auto starts = [&](const char* kind) { return texts[i].compare(0, std::char_traits<char>::length(kind), kind) == 0; };
         // The object it is in, on the very spot: a special chest (the nearest: some stand together), the shrine, or the
         // quest of that name
@@ -2109,7 +2110,7 @@ void Map::ShowArmor(const std::string& name, const std::string& picture, const s
             place.type = static_cast<int>(entry.type);
             place.hash = entry.hash;
         }
-        sets.push_back({name, std::string(), texts[i], {place}});
+        sets.push_back({name, std::string(), texts[i], {place}, false});
     }
     std::stable_sort(sets.begin(), sets.end(), [&](const MaterialLayer::PlaceSet& a, const MaterialLayer::PlaceSet& b) {
         return glm::distance(a.places[0].at, from) < glm::distance(b.places[0].at, from);
@@ -2126,30 +2127,29 @@ void Map::ShowBosses(const std::vector<Boss>& bosses, int first)
 {
     std::vector<std::string> pictures;
     std::vector<MaterialLayer::PlaceSet> sets;
-    MaterialLayer::PlaceSet all = {"Missing mini-bosses", std::string(), "Never defeated", {}};
+    MaterialLayer::PlaceSet all = {"Missing mini-bosses", std::string(), "Never defeated", {}, false};
     int shown = -1;
     for (size_t i = 0; i < bosses.size(); ++i)
     {
-        const bool lynel = MiniBosses::IsLynel(bosses[i].actor);
         const int picture = static_cast<int>(pictures.size());
         pictures.push_back(bosses[i].picture);
-        MaterialLayer::PlaceSet set = {bosses[i].name, bosses[i].amount, lynel ? "Alive now" : "Never defeated", {}};
-        for (const MiniBosses::Place& place : MiniBosses::Places(bosses[i].actor))
-            set.places.push_back({place.at, picture, static_cast<int>(place.type), place.hash});
-        if (set.places.empty())
+        bool never = false;
+        const std::vector<MiniBosses::Place> places = MiniBosses::Places(bosses[i].actor, never);
+        if (places.empty())
             continue;
-        if (!lynel)
+        MaterialLayer::PlaceSet set = {bosses[i].name, bosses[i].amount, never ? "Never defeated" : "Alive now", {},
+                                       places[0].hash == 0 && places[0].shrine.empty()};
+        for (const MiniBosses::Place& place : places)
+            set.places.push_back({place.at, picture, static_cast<int>(place.type), place.hash, place.shrine});
+        if (never)
             all.places.insert(all.places.end(), set.places.begin(), set.places.end());
         if (static_cast<int>(i) == first)
             shown = static_cast<int>(sets.size());
         sets.push_back(set);
     }
-    // All of them first
+    // After the enemies, so that ZL and ZR go through them in the order of EXP
     if (!all.places.empty())
-    {
-        sets.insert(sets.begin(), all);
-        ++shown;
-    }
+        sets.push_back(all);
     if (!MaterialLayer::ShowPlaces(sets, pictures, std::max(0, shown), false,
                                    HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition))
         return;

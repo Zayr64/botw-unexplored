@@ -34,6 +34,7 @@ namespace MaterialLayer
         int picture;   // in `pictures`
         int type;      // the Data::ObjectType of the object whose card says more, and its hash; 0 for none
         uint32_t hash;
+        std::string text; // shown instead of its set's label when there is one: the shrine it is in
     };
     struct PlaceSet // one of the sources ZL/ZR go through
     {
@@ -41,12 +42,14 @@ namespace MaterialLayer
         std::string amount;
         std::string label;
         std::vector<Place> places;
+        bool together; // near ones are one mark with their number, as a material's (0.2.18): the common enemies
     };
     // `overMap`: the map's icons stay, the places are pins over them, one in each set, the sets the nearest first.
     bool ShowPlaces(const std::vector<PlaceSet>& sets, const std::vector<std::string>& pictures, int first, bool overMap,
                     const glm::vec2& from);
     bool OverMap();
-    const Place* CurrentPlace(); // the one the map went to; nullptr for a material or the areas
+    const Place* CurrentPlace(); // the one the map went to; nullptr for a material, the areas or places drawn together
+    bool ShowsPlaces();
     std::string PlaceName();     // its set's name and label: "Cap of the Wild: Chest · Forgotten Temple"
     // Finds the nearest place of the source shown, once the map's zoom is the one to show it at.
     void Locate();

@@ -1,4 +1,5 @@
 #include "SavefileIO.h"
+#include "EnemyPlaces.h"
 #include "HiddenShrines.h"
 #include "HinoxWeapons.h"
 
@@ -846,7 +847,8 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
     const std::vector<uint32_t>& progressFlags = Progress::TrackedFlags();
     const std::vector<uint32_t>& questFlags = QuestMap::Flags(); // the steps and markers of quests.txt too
     // and whether the items of the armor chests are had, what makes the special chests that come later, and what
-    // makes or removes the Lynels that are not always there, and what brings out the hidden shrines
+    // makes or removes the Lynels that are not always there, and what brings out the hidden shrines; the enemies
+    // defeated since the last Blood Moon and what makes or removes them
     static const std::vector<uint32_t> objectFlags = []()
     {
         std::vector<uint32_t> flags;
@@ -862,7 +864,12 @@ void ApplyRecords(const SaveParser::ParsedSaveState& bufferState, SavefileIO::Pa
         for (int i = 0; i < Data::HiddenShrinesCount; ++i)
             if (Data::HiddenShrines[i].flag != 0)
                 flags.push_back(Data::HiddenShrines[i].flag);
+        for (int i = 0; i < Data::EnemyPlacesCount; ++i)
+            for (uint32_t flag : {Data::EnemyPlaces[i].hash, Data::EnemyPlaces[i].from, Data::EnemyPlaces[i].until})
+                if (flag != 0)
+                    flags.push_back(flag);
         std::sort(flags.begin(), flags.end());
+        flags.erase(std::unique(flags.begin(), flags.end()), flags.end());
         return flags;
     }();
     // The kill counters that make the world's level, and where each is in the table

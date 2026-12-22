@@ -48,8 +48,8 @@ namespace Map
     // the card of the chest, shrine or quest there open (0.2.17). `worldPoints` are x and z, `texts` "Chest · Lake Tower".
     void ShowArmor(const std::string& name, const std::string& picture, const std::vector<glm::vec2>& worldPoints,
                    const std::vector<std::string>& texts);
-    // The mini-bosses never defeated and the Lynels alive now, from EXP (0.2.17), alone on the map and by type.
-    // `first`: the one of `bosses` to show; -1 for all the missing ones together.
+    // The places of the enemies of EXP (0.2.17; MiniBosses.h), alone on the map and by type, the nearest one of `first`
+    // in the middle of the screen.
     struct Boss
     {
         std::string actor;
