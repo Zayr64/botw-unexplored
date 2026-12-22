@@ -4,15 +4,24 @@
 #include <cmath>
 #include <unordered_map>
 
-int Data::SourcesOf(uint32_t item, const MaterialSource*& first)
+namespace
 {
-    const MaterialSource* end = MaterialSources + MaterialSourcesCount;
-    first = std::lower_bound(MaterialSources, end, item,
-                             [](const MaterialSource& s, uint32_t value) { return s.item < value; });
-    int count = 0;
-    while (first + count < end && first[count].item == item)
-        ++count;
-    return count;
+    int Find(const Data::MaterialSource* table, int size, uint32_t item, const Data::MaterialSource*& first)
+    {
+        const Data::MaterialSource* const end = table + size;
+        first = std::lower_bound(table, end, item,
+                                 [](const Data::MaterialSource& s, uint32_t value) { return s.item < value; });
+        int count = 0;
+        while (first + count < end && first[count].item == item)
+            ++count;
+        return count;
+    }
+}
+
+int Data::SourcesOf(uint32_t item, const MaterialSource*& first, bool masterMode)
+{
+    const int count = masterMode ? Find(MasterModeSources, MasterModeSourcesCount, item, first) : 0;
+    return count > 0 ? count : Find(MaterialSources, MaterialSourcesCount, item, first);
 }
 
 std::vector<Data::PlaceCluster> Data::ClusterPlaces(const PlacePoint* points, int count, float radius)

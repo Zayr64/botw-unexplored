@@ -24,6 +24,11 @@ namespace SaveSource
         const u64 BotwId = 0x01007ef00011e000ULL;
         const char* AppFolder = "sdmc:/switch/botw-compendium";
         const char* CopyFolder = "sdmc:/switch/botw-compendium/save";
+#ifdef BOTW_COMPANION
+        constexpr int LastSlot = 7; // Master Mode's are 6 and 7
+#else
+        constexpr int LastSlot = 5;
+#endif
 
         bool ReadFile(const std::string& path, std::vector<uint8_t>& out)
         {
@@ -171,16 +176,16 @@ namespace SaveSource
         void LoadCopy(const std::string& profile, Loaded& out)
         {
             std::vector<std::string> folders;
-            for (int slot = 0; slot <= 5; slot++)
+            for (int slot = 0; slot <= LastSlot; slot++)
                 folders.push_back("sdmc:/switch/botw-unexplored/saves/" + profile + "/" + std::to_string(slot));
-            folders.push_back(std::string(CopyFolder) + "/" + profile); // index 6
+            folders.push_back(std::string(CopyFolder) + "/" + profile); // after them; of Normal Mode (see Load)
             const int pick = PickNewest(folders, out.bytes);
             if (pick < 0)
                 return;
-            out.kind = pick <= 5 ? Kind::UnexploredCopy : Kind::Copy;
-            out.slot = pick <= 5 ? pick : -1;
+            out.kind = pick <= LastSlot ? Kind::UnexploredCopy : Kind::Copy;
+            out.slot = pick <= LastSlot ? pick : -1;
             out.saveTime = CaptionTime(folders[pick] + "/caption.sav");
-            out.normalMode = true; // slots 0 to 5
+            out.normalMode = out.slot <= 5;
         }
     }
 
@@ -211,7 +216,7 @@ namespace SaveSource
                 out.bytes = shared.bytes;
                 out.slot = shared.slot;
                 out.saveTime = shared.saveTime;
-                out.normalMode = true;
+                out.normalMode = !shared.masterMode;
                 Log("The save the map read, slot", shared.slot);
                 return true;
             case SaveShare::From::Live:
@@ -275,7 +280,7 @@ namespace SaveSource
         if (R_SUCCEEDED(fsdevMountSaveDataReadOnly("save", BotwId, uid)))
         {
             std::vector<std::string> folders;
-            for (int i = 0; i <= 5; i++)
+            for (int i = 0; i <= LastSlot; i++)
                 folders.push_back("save:/" + std::to_string(i));
             const int slot = PickNewest(folders, out.bytes);
             std::vector<uint8_t> caption;
@@ -285,16 +290,17 @@ namespace SaveSource
                 out.kind = Kind::Game;
                 out.slot = slot;
                 out.saveTime = SaveParser::CaptionTime(caption.data(), caption.size());
-                out.normalMode = true;
+                out.normalMode = slot <= 5;
             }
             fsdevUnmountDevice("save");
             if (out.kind == Kind::Game)
             {
                 Log("Read the save from the game, slot", slot);
-                KeepCopy(out, caption, profile);
+                if (out.normalMode) // the copy does not tell its slot
+                    KeepCopy(out, caption, profile);
                 return out;
             }
-            out.message = "The user has no BotW save in Normal Mode";
+            out.message = "This profile has no Breath of the Wild save";
             Log(out.message);
             return out;
         }

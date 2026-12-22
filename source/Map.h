@@ -104,7 +104,6 @@ namespace Map
     extern Font m_Font;
     extern LineRenderer* m_LineRenderer;
 
-    extern TexturedQuad m_MasterModeIcon; 
 
     extern float m_Zoom;
     extern float m_ViewShift; // pixels

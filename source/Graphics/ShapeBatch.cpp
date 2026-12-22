@@ -166,6 +166,11 @@ void ShapeBatch::AddRoundedRect(float left, float bottom, float right, float top
     AddConvexPolygon(points, color);
 }
 
+void ShapeBatch::AddTriangle(const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec4& color)
+{
+    AddConvexPolygon({a, b, c}, color);
+}
+
 void ShapeBatch::AddCircle(const glm::vec2& center, float radius, const glm::vec4& color)
 {
     if (radius <= 0.0f)

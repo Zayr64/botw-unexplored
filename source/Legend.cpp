@@ -321,7 +321,9 @@ void Legend::Render()
         if (OnPanel(i))
             m_Buttons[i]->DrawShapes();
     Ui::FlushShapes();
-    Ui::Text(MapCompletion::Format(MapCompletion::Hundredths(found), '.'), glm::vec2(left + 10.0f, headerTop - 26.0f),
+    // Until the save is read there is nothing to count (0.2.20: it said 0 of totals that were not this game's)
+    Ui::Text(SavefileIO::LoadedSavefile ? MapCompletion::Format(MapCompletion::Hundredths(found), '.') : std::string("-"),
+             glm::vec2(left + 10.0f, headerTop - 26.0f),
              0.38f, Ui::Colors::Text);
     Ui::Text(Localization::Get(Localization::Text::MapCompletionLong), glm::vec2(left + 10.0f, headerTop - 44.0f), Ui::SmallText,
              Ui::Colors::Text);
@@ -572,6 +574,8 @@ void IconButton::DrawText()
     std::string value = std::to_string(found) + "/" + std::to_string(total);
     if (m_Type == ActiveQuests)
         value = std::to_string(total);
+    if (!SavefileIO::LoadedSavefile)
+        value = "-";
     if (m_Type == HeroPath)
     {
         // How far Link has walked, as the path tells (in the region shown or not: the path is one).

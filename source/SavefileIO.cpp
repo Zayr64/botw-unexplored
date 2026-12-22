@@ -110,6 +110,25 @@ namespace
         bool m_Mounted;
     };
 
+    // The last look for a save found files of one, but none it could read.
+    bool s_UnreadableSave = false;
+
+    // Of the newest save of each mode in `dir` (its slot, -1 for none): whether Master Mode's was saved last, by the
+    // rule of the slots of one mode (0.2.20: until then the app always opened Normal Mode's with the game closed).
+    bool MasterModeSavedLast(const std::string& dir, int normalSlot, int masterSlot)
+    {
+        if (normalSlot == -1 || masterSlot == -1)
+            return masterSlot != -1;
+        std::vector<SaveLoadDecision::SlotCandidate> slots(2);
+        slots[0].slot = normalSlot;
+        slots[1].slot = masterSlot;
+        for (SaveLoadDecision::SlotCandidate& slot : slots)
+            slot.timestamp = SavefileIO::GetSavefileTimestamp(dir + std::to_string(slot.slot) + "/caption.sav");
+        return SaveLoadDecision::PickMostRecentSlot(slots, [&dir](int slot) {
+                   return SavefileIO::GetSavefilePlaytime(dir + std::to_string(slot) + "/game_data.sav");
+               }) == masterSlot;
+    }
+
     // The Hero's Path (defined further down).
     void LoadHeroPath(const std::string& folder);
     std::string ProfileFolder(u64 uid1, u64 uid2);
@@ -132,11 +151,13 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
     if (mountStatus == SaveLoadDecision::MountStatus::Success)
     {
         SaveMountGuard mountGuard(true);
+        if (followGameMode) // the mode played last
+            loadMasterMode = MasterModeSavedLast("save:/", candidate.mostRecentNormalModeFile, candidate.mostRecentMasterModeFile);
         const int saveSlot = loadMasterMode ? candidate.mostRecentMasterModeFile : candidate.mostRecentNormalModeFile;
         if (saveSlot == -1)
         {
             Log(loadMasterMode ? "No Master Mode savefile exists" : "No Normal Mode savefile exists");
-            Map::m_NoSavefileDialog->SetOpen(true);
+            Map::m_NoSavefileDialog->Open(Dialog::Reason::NoSave);
             return false;
         }
 
@@ -146,7 +167,7 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
         if (!ParseFileIntoState(path.c_str(), parsedState, &bytes))
         {
             Log(loadMasterMode ? "Master Mode savefile failed to parse" : "Normal Mode savefile failed to parse");
-            Map::m_NoSavefileDialog->SetOpen(true);
+            Map::m_NoSavefileDialog->Open(Dialog::Reason::Damaged);
             return false;
         }
 
@@ -161,10 +182,9 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
         candidate.saveTime = GetSavefileTimestamp("save:/" + std::to_string(saveSlot) + "/caption.sav");
         CommitState(candidate);
 #ifdef BOTW_COMPANION
-        // The Compendium's tabs read this same save (they read the Normal Mode one).
-        if (!loadMasterMode)
-            SaveShare::SetSave(std::move(bytes), saveSlot, candidate.saveTime,
-                               SaveShare::ProfileName(candidate.accountUid1, candidate.accountUid2));
+        // The Compendium's tabs read this same save.
+        SaveShare::SetSave(std::move(bytes), saveSlot, candidate.saveTime,
+                           SaveShare::ProfileName(candidate.accountUid1, candidate.accountUid2), loadMasterMode);
 #endif
         Map::m_GameRunningDialog->SetOpen(false);
         Map::m_NoSavefileDialog->SetOpen(false);
@@ -177,7 +197,9 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
     // Failed to mount it. Can happen if no profile was choosen, or some other account thing went wrong 
     if (mountStatus == SaveLoadDecision::MountStatus::NotSelected) {
         Log("Profile picker closed without a selection");
-
+        // With progress on the screen nothing changes; else it says what is missing (0.2.20: the map was empty)
+        if (!CurrentState.loadedSavefile)
+            Map::m_NoSavefileDialog->Open(Dialog::Reason::NoProfile);
         return false;
     }
     if (mountStatus == SaveLoadDecision::MountStatus::SaveInaccessible) {
@@ -203,12 +225,12 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
 
         Log("Loading backup...");
         std::vector<uint8_t> backup;
-        const bool loadedBackupSuccess = LoadBackup(loadMasterMode, candidate, &backup);
+        const bool loadedBackupSuccess = LoadBackup(loadMasterMode, candidate, &backup, followGameMode && !liveRead);
 
         if (!loadedBackupSuccess && !useLive)
         {
             CurrentState.liveMessage = live.message; // shown by the dialog
-            Map::m_GameRunningDialog->SetOpen(true);
+            Map::m_GameRunningDialog->Open(Dialog::Reason::GameRunning);
             return false;
         }
         if (useLive)
@@ -244,12 +266,14 @@ bool SavefileIO::LoadGamesave(bool loadMasterMode, bool chooseProfile, bool foll
     if (mountStatus == SaveLoadDecision::MountStatus::NoSave) {
         Log("The selected user has no save data");
 
-        Map::m_NoSavefileDialog->SetOpen(true);
-        
+        Map::m_NoSavefileDialog->Open(s_UnreadableSave ? Dialog::Reason::Damaged : Dialog::Reason::NoSave);
+
         return false;
     }
 
     Log("Unable to access account or profile picker");
+    if (!CurrentState.loadedSavefile)
+        Map::m_NoSavefileDialog->Open(Dialog::Reason::ProfileError);
     return false;
 }
 
@@ -260,6 +284,7 @@ SaveLoadDecision::MountStatus SavefileIO::MountSavefile(bool openProfilePicker, 
         Log("Refusing to mount an already mounted save");
         return SaveLoadDecision::MountStatus::AccountError;
     }
+    s_UnreadableSave = false;
 
     Result rc = 0;
     const u64 botwId = 0x01007ef00011e000ULL;
@@ -284,9 +309,9 @@ SaveLoadDecision::MountStatus SavefileIO::MountSavefile(bool openProfilePicker, 
             candidate.mostRecentMasterModeFile = GetMostRecentSavefile("save:/", true);
             candidate.masterModeFileExists = candidate.mostRecentMasterModeFile != -1;
 
-            if (candidate.mostRecentNormalModeFile == -1)
+            if (candidate.mostRecentNormalModeFile == -1 && candidate.mostRecentMasterModeFile == -1)
             {
-                Log("No normal mode file exists (cached user)");
+                Log("No savefile exists (cached user)");
                 UnmountSavefile();
                 return SaveLoadDecision::MountStatus::NoSave;
             }
@@ -439,7 +464,7 @@ SaveLoadDecision::MountStatus SavefileIO::MountSavefile(bool openProfilePicker, 
     candidate.mostRecentMasterModeFile = GetMostRecentSavefile("save:/", true);
     candidate.masterModeFileExists = candidate.mostRecentMasterModeFile != -1;
 
-    if (candidate.mostRecentNormalModeFile == -1)
+    if (candidate.mostRecentNormalModeFile == -1 && candidate.mostRecentMasterModeFile == -1)
     {
         Log("No savefile exists, even though savedata exists");
         UnmountSavefile();
@@ -464,7 +489,7 @@ bool SavefileIO::UnmountSavefile()
     return true;
 }
 
-bool SavefileIO::LoadBackup(bool masterMode, SaveState& candidate, std::vector<uint8_t>* keep)
+bool SavefileIO::LoadBackup(bool& masterMode, SaveState& candidate, std::vector<uint8_t>* keep, bool newest)
 {
     std::string profileIdStr = std::to_string(candidate.accountUid1) + " - " + std::to_string(candidate.accountUid2);
     std::string savesFolder = "sdmc:/switch/botw-unexplored/saves/" + profileIdStr + "/";
@@ -483,13 +508,12 @@ bool SavefileIO::LoadBackup(bool masterMode, SaveState& candidate, std::vector<u
     const int mostRecentNormalModeFile = GetMostRecentSavefile(savesFolder, false);
     const int mostRecentMasterModeFile = GetMostRecentSavefile(savesFolder, true);
 
-    // So savefile exists
-    if (mostRecentNormalModeFile == -1)
-        return false;
-    if (mostRecentMasterModeFile == -1 && masterMode)
-        return false;
+    if (newest)
+        masterMode = MasterModeSavedLast(savesFolder, mostRecentNormalModeFile, mostRecentMasterModeFile);
 
     const int saveSlot = masterMode ? mostRecentMasterModeFile : mostRecentNormalModeFile;
+    if (saveSlot == -1)
+        return false;
     std::string savefilePath = savesFolder + std::to_string(saveSlot) + "/game_data.sav";
 
     ParsedSaveState parsedState;
@@ -573,6 +597,9 @@ int SavefileIO::GetMostRecentSavefile(const std::string& dir, bool masterMode)
             line += ", left out";
         Log(line);
     }
+    for (const SaveLoadDecision::SlotCandidate& slot : slots) // a file of a save and none that can be read
+        s_UnreadableSave = s_UnreadableSave ||
+                           (mostRecent < 0 && access(file(slot.slot, "game_data.sav").c_str(), R_OK) == 0);
     if (mostRecent < 0)
         Log("No save in slots " + std::to_string(first) + " to " + std::to_string(last));
     else

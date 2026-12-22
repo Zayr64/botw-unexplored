@@ -140,6 +140,8 @@ namespace Ui
     float CardContentLimit();
     // "(dot) text" line; a hollow dot for something still to do.
     float StatusRow(float top, const std::string& text, const glm::vec3& dotColor, bool filled = true);
+    // The same with Master Mode's mark: for what only Master Mode has (0.2.20).
+    float MasterModeRow(float top);
     // Text wrapped to the width of the panel.
     float Paragraph(float top, const std::string& text, float scale, const glm::vec3& color);
     // A picture in a box on the left and a name beside it, gold (a chest's item, 0.2.3). Returns the y under them.

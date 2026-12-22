@@ -28,9 +28,9 @@ namespace Data
     // creature around the player, not a shop.
     bool CountsForAreas(const PlaceGroup& group);
     // The places of a material that count, inside a circle.
-    std::vector<PlacePoint> PlacesInArea(uint32_t item, const PlacePoint& center, float radius);
+    std::vector<PlacePoint> PlacesInArea(uint32_t item, const PlacePoint& center, float radius, bool masterMode);
 
     // Each area is the one with the most materials that the areas before it have not (then with the most materials, then
     // with the most places), until none is left out. `covered`: how many of the materials have an area.
-    std::vector<MaterialArea> BestAreas(const std::vector<uint32_t>& items, int& covered);
+    std::vector<MaterialArea> BestAreas(const std::vector<uint32_t>& items, int& covered, bool masterMode);
 }

@@ -369,6 +369,8 @@ int main()
                 mapSourceBrief = Map::SourceText(mapDot, mapHasDot, true);
                 mapSource = Map::SourceText(mapDot, mapHasDot);
             }
+            else if (!hasLoadedSave)
+                mapSource = mapSourceBrief = "Reading the save..."; // the first frames
             // The map's toast over a tab too ("-" there, or the first read with the app opened on a tab)
             std::string toast;
             bool toastWarning = false;

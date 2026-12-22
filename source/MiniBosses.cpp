@@ -46,6 +46,7 @@ namespace
         case Data::LynelType::Blue: return "Enemy_Lynel_Middle";
         case Data::LynelType::White: return "Enemy_Lynel_Senior";
         case Data::LynelType::Silver: return "Enemy_Lynel_Dark";
+        case Data::LynelType::Gold: return "Enemy_Lynel_Gold";
         case Data::LynelType::Count: break;
         }
         return "";
@@ -63,13 +64,13 @@ namespace
         if (actor.compare(0, 12, "Enemy_Giant_") == 0)
         {
             for (int i = 0; i < Data::HinoxesCount; ++i)
-                if (!Map::m_Hinoxes[i].m_Found && actor == ActorOf(Data::FindBossType(Data::Hinoxes[i].hash)))
+                if (!Map::m_Hinoxes[i].m_Found && actor == ActorOf(Data::FindBossType(Data::Hinoxes[i].hash, Map::m_LoadMasterMode)))
                     visit({Map::m_Hinoxes[i].m_Position, Data::ObjectType::Hinox, Data::Hinoxes[i].hash, ""});
         }
         else if (actor.compare(0, 12, "Enemy_Golem_") == 0)
         {
             for (int i = 0; i < Data::TalusesCount; ++i)
-                if (!Map::m_Taluses[i].m_Found && actor == ActorOf(Data::FindBossType(Data::Taluses[i].hash)))
+                if (!Map::m_Taluses[i].m_Found && actor == ActorOf(Data::FindBossType(Data::Taluses[i].hash, Map::m_LoadMasterMode)))
                     visit({Map::m_Taluses[i].m_Position, Data::ObjectType::Talus, Data::Taluses[i].hash, ""});
         }
         else if (actor == "Enemy_Sandworm")
@@ -100,15 +101,16 @@ namespace
         return SavefileIO::IsProgressFlagSet(place.hash) ? Now::Defeated : Now::There;
     }
 
-    // Every place of an enemy of this type, there now or not
+    // Every place of an enemy that is of this type at this enemy level, there now or not
     template <typename Visit>
-    void EachPlace(const std::string& actor, Visit visit)
+    void EachPlace(const std::string& actor, float level, Visit visit)
     {
+        const bool master = Map::m_LoadMasterMode;
         if (IsLynel(actor))
         {
-            for (int i = 0; i < Data::LynelsCount && !Map::m_LoadMasterMode; ++i) // there the types are others: not known
+            for (int i = 0; i < Data::LynelsCount; ++i)
                 if (!Map::m_Lynels[i].m_Excluded &&
-                    actor == ActorOf(Data::LynelTypeAt(Data::Lynels[i], SavefileIO::CurrentState.enemyLevel)))
+                    actor == ActorOf(Data::LynelTypeAt(Data::Lynels[i], level, master)))
                     visit(Map::m_Lynels[i].m_Position, uint32_t(0), Map::m_Lynels[i].m_Found ? Now::Defeated : Now::There);
             return;
         }
@@ -122,11 +124,29 @@ namespace
         for (int i = 0; i < Data::EnemyPlacesCount && any; ++i)
         {
             const Data::EnemyPlace& place = Data::EnemyPlaces[i];
-            if ((place.scales && Map::m_LoadMasterMode) ||
-                !kinds[static_cast<size_t>(Data::EnemyKindAt(place, SavefileIO::CurrentState.enemyLevel))])
+            if ((place.masterMode && !master) || !kinds[static_cast<size_t>(Data::EnemyKindAt(place, level, master))])
                 continue;
             visit(glm::vec2(place.x, -place.z) * MapScale, place.shrine, StateOf(place));
         }
+    }
+
+    // The same at the level of the save
+    template <typename Visit>
+    void EachPlace(const std::string& actor, Visit visit)
+    {
+        EachPlace(actor, SavefileIO::CurrentState.enemyLevel, visit);
+    }
+
+    // The enemy levels after which some type gives way to the next, in order
+    std::vector<float> LevelSteps()
+    {
+        std::vector<float> steps(Data::LynelLevels, Data::LynelLevels + static_cast<int>(Data::LynelType::Silver));
+        for (int i = 0; i < Data::EnemyKindsCount; ++i)
+            if (Data::EnemyKinds[i].next >= 0)
+                steps.push_back(Data::EnemyKinds[i].until);
+        std::sort(steps.begin(), steps.end());
+        steps.erase(std::unique(steps.begin(), steps.end()), steps.end());
+        return steps;
     }
 
     // A Hinox by its place, for the weapons it has
@@ -219,23 +239,22 @@ MiniBosses::Status MiniBosses::StatusOf(const std::string& actor, float& level)
         return Status::Quest;
     // A type of a series: still to come, or left behind. The level never goes down.
     const float now = SavefileIO::CurrentState.enemyLevel;
-    bool series = false;
-    for (int type = 0; type < static_cast<int>(Data::LynelType::Count); ++type)
-        if (actor == ActorOf(static_cast<Data::LynelType>(type)))
+    const auto placedAt = [&](float at) {
+        bool any = false;
+        EachPlace(actor, at, [&](const glm::vec2&, uint32_t, Now state) { any = any || state != Now::Removed; });
+        return any;
+    };
+    for (float step : LevelSteps())
+        if (step >= now && placedAt(step + 0.5f))
         {
-            series = true;
-            level = type > 0 ? Data::LynelLevels[type - 1] : 0.0f;
+            level = step;
+            return Status::Level;
         }
-    for (int i = 0; i < Data::EnemyKindsCount && !series; ++i)
-        if (actor == Data::EnemyKinds[i].counter && (Data::EnemyKinds[i].next >= 0 || (i > 0 && Data::EnemyKinds[i - 1].next == i)))
-        {
-            series = true;
-            level = i > 0 && Data::EnemyKinds[i - 1].next == i ? Data::EnemyKinds[i - 1].until : 0.0f;
-        }
-    if (series && Map::m_LoadMasterMode) // there the types are others: their places are not known
-        return Status::Now;
-    if (series)
-        return level > now ? Status::Level : Status::Gone;
+    if (placedAt(0.0f))
+        return Status::Gone;
+    for (float step : LevelSteps())
+        if (step < now && placedAt(step + 0.5f))
+            return Status::Gone;
     return Status::Quest; // the bosses of the story and of the Expansion Pass, which are not on the map
 }
 
@@ -244,9 +263,7 @@ std::string MiniBosses::WhyNone(const std::string& actor, int kills)
     float level = 0.0f;
     switch (StatusOf(actor, level))
     {
-    case Status::Now:
-        return actor == "Enemy_Assassin_Middle" ? "no fixed place, appears along the roads"
-                                                : "places not known in Master Mode";
+    case Status::Now: return "no fixed place, appears along the roads"; // the Blademasters
     case Status::BloodMoon: return "all defeated, they return with the Blood Moon";
     case Status::Quest:
         // The Blights count twice: in the story, then in the Expansion Pass

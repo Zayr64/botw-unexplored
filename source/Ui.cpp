@@ -542,6 +542,13 @@ float Ui::CardContentLimit()
     return Bottom() + FooterHeight + 20.0f;
 }
 
+float Ui::MasterModeRow(float top)
+{
+    const float after = StatusRow(top, Localization::Get(Localization::Text::OnlyInMasterMode), SwitchStyle::MasterColor);
+    SwitchStyle::MasterMark(Shapes(), glm::vec2(PanelLeft() + 8.0f, top - CapHeightPerScale * CardText + 16.25f * CardText), 9.5f);
+    return after;
+}
+
 float Ui::StatusRow(float top, const std::string& text, const glm::vec3& dotColor, bool filled)
 {
     const float left = PanelLeft();

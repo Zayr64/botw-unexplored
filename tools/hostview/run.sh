@@ -24,8 +24,8 @@ for assignment in "$@"; do export "$assignment"; done
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 SAVE="${HOSTVIEW_SAVE_DIR:-}"
-if [[ "$MODE" != "nosave" && ! -e "$SAVE/0/game_data.sav" ]]; then
-    echo "set HOSTVIEW_SAVE_DIR to a BotW save folder (with 0/game_data.sav)"; exit 2
+if [[ "$MODE" != "nosave" && ! -e "$SAVE/0/game_data.sav" && ! -e "$SAVE/6/game_data.sav" ]]; then
+    echo "set HOSTVIEW_SAVE_DIR to a BotW save folder (with 0/game_data.sav, or 6/ for Master Mode)"; exit 2
 fi
 
 # A fresh working folder with what the app sees as romfs:/, sdmc:/ and save:/.
@@ -50,7 +50,11 @@ case "$MODE" in
     running)
         # The backup the app makes when it runs with the game closed (profile 4369 - 8738 is the fake user).
         mkdir -p "$APPDIR/saves/4369 - 8738/0"
-        cp "${HOSTVIEW_BACKUP_SAVE:-$SAVE/0/game_data.sav}" "$APPDIR/saves/4369 - 8738/0/game_data.sav"
+        if [[ -z "${HOSTVIEW_BACKUP_SAVE:-}" && -e "$SAVE/6/game_data.sav" ]]; then # both modes, with their dates
+            for slot in 0 6; do [[ -e "$SAVE/$slot" ]] && cp -r "$SAVE/$slot" "$APPDIR/saves/4369 - 8738/"; done
+        else
+            cp "${HOSTVIEW_BACKUP_SAVE:-$SAVE/0/game_data.sav}" "$APPDIR/saves/4369 - 8738/0/game_data.sav"
+        fi
         export HOSTVIEW_GAME_RUNNING=1 HOSTVIEW_APPLET=1 ;;
     running-nobackup)
         export HOSTVIEW_GAME_RUNNING=1 HOSTVIEW_APPLET=1 ;;

@@ -106,16 +106,22 @@ namespace SwitchStyle
 
     // A small label with a rounded background and, optionally, a coloured dot (where the data comes from). `top`:
     // its top edge; `anchorRight`: x is its right edge. Returns its width.
+    // `masterMode`: Master Mode's mark before both.
     constexpr float ChipHeight = 30.0f;
-    float ChipWidth(Font& font, const std::string& text, bool dot);
+    float ChipWidth(Font& font, const std::string& text, bool dot, bool masterMode = false);
     float Chip(ShapeBatch& shapes, Font& font, const std::string& text, float x, float top, bool anchorRight,
-               const glm::vec4& background, const glm::vec3* dotColor = nullptr);
+               const glm::vec4& background, const glm::vec3* dotColor = nullptr, bool masterMode = false);
+
+    // Master Mode's mark (0.2.20): three triangles on a disc, `radius` with its edge. In the header while the save is of
+    // Master Mode, and on what only Master Mode has.
+    void MasterMark(ShapeBatch& shapes, const glm::vec2& center, float radius);
+    const glm::vec3 MasterColor(0.62f, 0.20f, 0.17f);
 
     // When a save was made, as the game keeps it (its local time written as if it were UTC): "24/11 16:11"; "" for 0.
     std::string SaveDate(uint32_t seconds);
     // Where the data comes from, in the same words in both apps: "Live from the game" (green dot), "Save copy · 24/11
     // 16:11" (BotW is open and a copy is shown: orange dot), "Save · 24/11 16:11". `brief`: the date alone, for
-    // little room.
+    // little room. In Master Mode it says so first: "Master Mode \xC2\xB7 Live", brief "Master \xC2\xB7 Live" (0.2.20).
     enum class Source { Save, Copy, Live };
-    std::string SourceText(Source source, uint32_t saveTime, bool brief, glm::vec3& dotColor, bool& hasDot);
+    std::string SourceText(Source source, uint32_t saveTime, bool masterMode, bool brief, glm::vec3& dotColor, bool& hasDot);
 }

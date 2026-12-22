@@ -1,326 +1,106 @@
 #include "Dialog.h"
-#include "Ui.h"
 
-#include <sstream>
-#include <iostream>
+#include <algorithm>
 #include <string>
 
-#include "Map.h"
+#include <switch.h>
+
+#include "Graphics/ShapeBatch.h"
 #include "Legend.h"
-#include "Localization.h"
+#include "Map.h"
 #include "SavefileIO.h"
+#include "SwitchStyle.h"
+#include "Ui.h"
 
-Dialog::Dialog(glm::vec2 position, float width, float height, DialogType type)
+namespace
 {
-    m_Position = position;
-    m_Width = width;
-    m_Height = height;
-    m_Type = type;
-
-    m_Background.Create(position, width, height);
-    m_Background.m_Color = glm::vec4(0.0f, 0.0f, 0.0f, 0.7f);
-
-    m_Background.m_ProjectionMatrix = Ui::Projection();
-
-    float bgBottom = m_Background.m_Position.y - m_Height / 2.0f;
-    float bgLeft = m_Background.m_Position.x - m_Width / 2.0f;
-    float bgRight = m_Background.m_Position.x + m_Width / 2.0f;
-
-    float bottomMargin = 40.0f;
-    float sideMargin = 60.0f;
-    float buttonHeight = 75.0f;
-    float exitButtonWidth = 150.0f;
-    float buttonY = bgBottom + bottomMargin + buttonHeight;
-    float buttonX = bgLeft + sideMargin;
-
-    if (m_Type == DialogType::InvalidSavefile)
-    {
-        m_ExitButton = new Button(glm::vec2(buttonX, buttonY), exitButtonWidth, buttonHeight, "Exit");
-        m_ExitButton->m_Button.m_Color = glm::vec4(197, 77, 77, 0.8f);
-
-        float button2Width = 300.0f;
-        float button2X = bgRight - sideMargin - button2Width;
-        m_ChooseProfileButton = new Button(glm::vec2(button2X, buttonY), button2Width, buttonHeight, "Choose another profile");
-        m_Title = "No save data found for that user";
-        m_Description = "Make sure you chose the correct profile.";
-    } else if (m_Type == DialogType::GameIsRunning)
-    {
-        float centerX = -exitButtonWidth / 2.0f;
-        m_ExitButton = new Button(glm::vec2(centerX, buttonY), exitButtonWidth, buttonHeight, "Exit");
-        m_ExitButton->m_Button.m_Color = glm::vec4(197, 77, 77, 0.8f);
-
-        m_SelectedButton = 0;
-        m_Title = "BotW is running - can't load save";
-        m_Description = "Please run this app at least once without BotW running";
-        m_Description2 = "After that you can use it while playing.";
-    }
-
-    UpdateTexts();
-    UpdateSelectedButton();
+    constexpr float TitleScale = 0.60f;
+    constexpr float TextScale = 0.42f;
+    constexpr float NoteScale = 0.36f;
+    constexpr float LineHeight = 28.0f;
 }
 
-void Dialog::UpdateTexts()
+void Dialog::Open(Reason reason)
 {
-    if (m_Type == DialogType::InvalidSavefile)
-    {
-        m_ExitButton->m_Text = Localization::Get(Localization::Text::Exit);
-        m_ChooseProfileButton->m_Text = Localization::Get(Localization::Text::ChooseAnotherProfile);
-        m_Title = Localization::Get(Localization::Text::NoSaveDataTitle);
-        m_Description = Localization::Get(Localization::Text::NoSaveDataDescription);
-    }
-    else if (m_Type == DialogType::GameIsRunning)
-    {
-        m_ExitButton->m_Text = Localization::Get(Localization::Text::Exit);
-        m_Title = Localization::Get(Localization::Text::GameRunningTitle);
-        m_Description = Localization::Get(Localization::Text::GameRunningDescription);
-        m_Description2 = Localization::Get(Localization::Text::GameRunningDescription2);
-        // Why the game's memory could not be read instead
-        m_Note = SavefileIO::CurrentState.liveMessage.empty() ? std::string()
-               : "(" + SavefileIO::CurrentState.liveMessage + ")";
-    }
-}
-bool Dialog::IsPositionOn(glm::vec2 position)
-{
-    if (position.x > m_Position.x - m_Width / 2.0f && position.x < m_Position.x + m_Width / 2.0f)
-    {
-        if (position.y > m_Position.y - m_Height / 2.0f && position.y < m_Position.y + m_Height / 2.0f)
-            return true;
-    }
-
-    return false;
-}
-
-void Dialog::UpdateSelectedButton()
-{
-    if (m_ExitButton) m_ExitButton->m_IsSelected = false;
-    if (m_ChooseProfileButton) m_ChooseProfileButton->m_IsSelected = false;
-
-    if (m_SelectedButton == 0) {
-        if (m_ExitButton)
-            m_ExitButton->m_IsSelected = true;
-    } else if (m_SelectedButton == 1) {
-        if (m_ChooseProfileButton)
-           m_ChooseProfileButton->m_IsSelected = true;
-    }
-}
-
-void Dialog::Update()
-{
-    HidTouchScreenState state={0};
-    if (hidGetTouchScreenStates(&state, 1))
-    {
-        // A new touch
-        if (state.count != m_PrevTouchCount)
-        {
-            m_PrevTouchCount = state.count;
-
-            if (state.count == 1)
-            {
-                // Convert to more suitable coords
-                glm::vec2 touchPosition = Ui::FromScreen(glm::vec2(state.touches[0].x - Map::m_CameraWidth / 2,
-                                                                   -(state.touches[0].y - Map::m_CameraHeight / 2)));
-
-                if (m_ExitButton && m_ExitButton->IsPositionOn(touchPosition)) {
-                    m_ExitButton->Click();
-                    m_SelectedButton = 0;
-
-                    Map::m_ShouldExit = true;
-                } else if (m_ChooseProfileButton && m_ChooseProfileButton->IsPositionOn(touchPosition))
-                {
-                    m_ChooseProfileButton->Click();
-                    m_SelectedButton = 1;
-
-                    if (m_Type == DialogType::InvalidSavefile)
-                    {
-                        if (SavefileIO::LoadGamesave(false, true))
-                        {
-                            Map::m_LoadMasterMode = false;
-                            Map::UpdateMapObjects();
-                        }
-                    }
-                }
-
-                UpdateTexts();
-    UpdateSelectedButton();
-            }
-        }
-    }
-
-    u64 buttonsPressed = padGetButtonsDown(Map::m_Pad);
-    if (buttonsPressed & HidNpadButton_Left)
-    {
-        if (m_ExitButton)
-        {
-            if (m_SelectedButton == 1)
-                m_SelectedButton = 0;
-
-            UpdateTexts();
-    UpdateSelectedButton();
-        }
-    }
-    if (buttonsPressed & HidNpadButton_Right)
-    {
-        if (m_ChooseProfileButton)
-        {
-            if (m_SelectedButton == 0)
-                m_SelectedButton = 1;
-
-            UpdateTexts();
-    UpdateSelectedButton();
-        }
-    }
-    if (buttonsPressed & HidNpadButton_A)
-    {
-        // Exit button
-        if (m_SelectedButton == 0)
-        {
-            Map::m_ShouldExit = true;
-        }
-        else if (m_SelectedButton == 1) {
-            if (m_Type == DialogType::InvalidSavefile)
-            {
-                if (SavefileIO::LoadGamesave(false, true))
-                {
-                    Map::m_LoadMasterMode = false;
-                    Map::UpdateMapObjects();
-                }
-            }
-        }
-    }
-}
-
-void Dialog::Render()
-{
-    UpdateTexts();
-    m_Background.Render();
-
-    glm::mat4 emptyViewMatrix(1.0f);
-    Map::m_Font.m_ViewMatrix = &emptyViewMatrix;
-
-    float top = m_Background.m_Position.y + m_Height / 2.0f;
-    float titleTopMargin = 75.0f;
-
-    glm::vec2 titleSize = Map::m_Font.RenderText(m_Title, glm::vec2(0.0f, top - titleTopMargin), 0.75f, glm::vec3(1.0f), ALIGN_CENTER);
-
-    float descTop = top - titleTopMargin - titleSize.y - 10.0f;
-
-    Map::m_Font.RenderText(m_Description, glm::vec2(0.0f, descTop - 30.0f), 0.5f, glm::vec3(1.0f), ALIGN_CENTER);
-    Map::m_Font.RenderText(m_Description2, glm::vec2(0.0f, descTop - 70.0f), 0.5f, glm::vec3(1.0f), ALIGN_CENTER);
-    if (!m_Note.empty())
-        Map::m_Font.RenderText(m_Note, glm::vec2(0.0f, descTop - 108.0f), 0.36f, glm::vec3(0.72f, 0.76f, 0.78f), ALIGN_CENTER);
-
-    if (m_ExitButton) m_ExitButton->Render();
-    if (m_ChooseProfileButton) m_ChooseProfileButton->Render();
-
-    Map::m_Font.m_ViewMatrix = &Map::m_ViewMatrix;
+    m_Reason = reason;
+    SetOpen(true);
 }
 
 void Dialog::SetOpen(bool open)
 {
     if (open)
     {
-        m_IsOpen = true;
+        m_HidLegend = m_HidLegend || Map::m_Legend->m_IsOpen;
         Map::m_Legend->m_IsOpen = false;
-    } else {
-        m_IsOpen = false;
+        // One at a time
+        Dialog* const other = this == Map::m_NoSavefileDialog ? Map::m_GameRunningDialog : Map::m_NoSavefileDialog;
+        m_HidLegend = m_HidLegend || other->m_HidLegend;
+        other->m_IsOpen = other->m_HidLegend = false;
     }
-}
-
-Dialog::~Dialog()
-{
-    delete m_ChooseProfileButton;
-    m_ChooseProfileButton = nullptr;
-    delete m_ExitButton;
-    m_ExitButton = nullptr;
-}
-
-
-Button::Button(glm::vec2 position, float width, float height, const std::string& text)
-{
-    m_Width = width;
-    m_Height = height;
-    m_Position = position;
-    m_Text = text;
-
-    m_Button.Create(
-        glm::vec2(position.x, position.y - height),
-        glm::vec2(position.x + width, position.y - height),
-        glm::vec2(position.x + width, position.y),
-        glm::vec2(position.x, position.y)
-    );
-
-    m_Button.m_Color = Button::HighlightedColor;
-    m_Button.m_ProjectionMatrix = Ui::Projection();
-
-    m_Border.Create(
-        "romfs:/buttonborder.png",
-        glm::vec2(position.x, position.y - height),
-        glm::vec2(position.x + width, position.y - height),
-        glm::vec2(position.x + width, position.y),
-        glm::vec2(position.x, position.y)
-    );
-    m_Border.m_ProjectionMatrix = Ui::Projection();
-}
-
-bool Button::IsPositionOn(glm::vec2 position)
-{
-    float left = m_Position.x;
-    float right = m_Position.x + m_Width;
-    float top = m_Position.y;
-    float bottom = m_Position.y - m_Height;
-
-    if (position.x > left && position.x < right)
+    else if (m_HidLegend)
     {
-        if (position.y > bottom && position.y < top)
-        {
-            return true;
-        }
+        Map::m_Legend->m_IsOpen = true;
+        m_HidLegend = false;
     }
-
-    return false;
+    m_IsOpen = open;
 }
 
-void Button::Render()
+Localization::Text Dialog::Action() const
 {
-    m_Button.Render();
-    if (m_IsSelected) m_Border.Render();
-
-    glm::vec2 mainTextPosition(
-        m_Position.x + m_Width / 2,
-        m_Position.y - (m_Height / 1.65f)
-    );
-
-    Map::m_Font.RenderText(m_Text, mainTextPosition, 0.55f, glm::vec3(1.0), ALIGN_CENTER);
+    return m_Reason == Reason::ProfileError || m_Reason == Reason::GameRunning ? Localization::Text::TryAgain : Localization::Text::ChooseProfile;
 }
 
-bool Button::Click()
+void Dialog::Update()
 {
-    m_IsToggled = !m_IsToggled;
-
-    // if (m_IsToggled)
-    //     m_Button.m_Color = Button::HighlightedColor;
-    // else
-    //     m_Button.m_Color = Button::DefaultColor;
-
-    return m_IsToggled;
+    if (!(padGetButtonsDown(Map::m_Pad) & HidNpadButton_A))
+        return;
+    if (SavefileIO::LoadGamesave(false, Action() == Localization::Text::ChooseProfile, true))
+    {
+        Map::m_LoadMasterMode = SavefileIO::MasterModeFileLoaded;
+        Map::UpdateMapObjects();
+    }
 }
 
-bool Button::Click(bool toggled)
+void Dialog::Render()
 {
-    m_IsToggled = toggled;
+    using T = Localization::Text;
+    static const T Titles[] = {T::NoSaveTitle, T::DamagedSaveTitle, T::NoProfileTitle, T::ProfileErrorTitle, T::GameRunningTitle};
+    static const T Texts[] = {T::NoSaveText, T::DamagedSaveText, T::NoProfileText, T::ProfileErrorText, T::GameRunningText};
+    const int reason = static_cast<int>(m_Reason);
+    std::string text = Localization::Get(Texts[reason]);
+    // Why the game's memory could not be read
+    const std::string note = m_Reason == Reason::GameRunning ? SavefileIO::CurrentState.liveMessage : std::string();
+    int lines = 1;
+    for (char c : text)
+        lines += c == '\n';
 
-    // if (m_IsToggled)
-    //     m_Button.m_Color = Button::HighlightedColor;
-    // else
-    //     m_Button.m_Color = Button::DefaultColor;
+    const float height = 40.0f + 34.0f + LineHeight * static_cast<float>(lines + (note.empty() ? 0 : 1)) + 30.0f;
+    const float floor = Ui::Bottom() + Ui::FooterHeight;
+    float top = (Ui::Top() + floor + height) * 0.5f;
+    ShapeBatch& shapes = Ui::Shapes();
+    // Over the map, dimmed to the top: the header is not there
+    shapes.AddRect(Ui::Left(), floor + 1.0f, Ui::Right(), 360.0f, glm::vec4(glm::vec3(SwitchStyle::Background), 0.62f));
+    constexpr float Half = 330.0f;
+    shapes.AddRect(-Half, top - height, Half, top, glm::vec4(glm::vec3(SwitchStyle::MapPanel), 1.0f));
+    SwitchStyle::PanelFrame(shapes, -Half, top - height, Half, top, 7.0f);
+    Ui::FlushShapes();
 
-    return m_IsToggled;
+    glm::mat4 still(1.0f);
+    Map::m_Font.m_ViewMatrix = &still;
+    Map::m_Font.BeginBatch();
+    top -= 58.0f;
+    Ui::Text(SwitchStyle::Title(Map::m_Font, Localization::Get(Titles[reason])), glm::vec2(0.0f, top), TitleScale,
+             Ui::Colors::Gold, ALIGN_CENTER);
+    top -= 12.0f;
+    for (size_t start = 0; start <= text.size();)
+    {
+        const size_t end = std::min(text.find('\n', start), text.size());
+        top -= LineHeight;
+        Ui::Text(text.substr(start, end - start), glm::vec2(0.0f, top), TextScale, Ui::Colors::Text, ALIGN_CENTER);
+        start = end + 1;
+    }
+    if (!note.empty())
+        Ui::Text("(" + note + ")", glm::vec2(0.0f, top - LineHeight), NoteScale, Ui::Colors::TextDim, ALIGN_CENTER);
+    Map::m_Font.RenderBatch();
+    Map::m_Font.m_ViewMatrix = &Map::m_ViewMatrix;
 }
-
-Button::~Button()
-{
-}
-
-constexpr glm::vec4 Button::HighlightedColor;
-constexpr glm::vec4 Button::DefaultColor;
-constexpr glm::vec4 Button::SelectedColor;

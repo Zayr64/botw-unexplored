@@ -410,7 +410,7 @@ namespace
                 for (const Data::AreaMaterial& m : shown.materials)
                 {
                     const std::vector<Data::PlacePoint> places = Data::PlacesInArea(
-                        s_Materials[static_cast<size_t>(m.index)].item, shown.center, Data::AreaRadius);
+                        s_Materials[static_cast<size_t>(m.index)].item, shown.center, Data::AreaRadius, Map::m_LoadMasterMode);
                     for (const Data::PlaceCluster& mark : Data::ClusterPlaces(places.data(), static_cast<int>(places.size()), metres))
                         s_AreaMarks.push_back({m.index, mark.count, OnMap(mark.at)});
                 }
@@ -575,7 +575,7 @@ namespace
 bool MaterialLayer::Show(const Material& material, const glm::vec2& from)
 {
     const Data::MaterialSource* first = nullptr;
-    const int count = Data::SourcesOf(material.item, first);
+    const int count = Data::SourcesOf(material.item, first, Map::m_LoadMasterMode);
     if (count == 0)
         return false;
     ClearAreas();
@@ -609,7 +609,7 @@ bool MaterialLayer::ShowAreas(const std::vector<Material>& materials, const glm:
     for (const Material& material : materials)
         items.push_back(material.item);
     int covered = 0;
-    std::vector<Data::MaterialArea> areas = Data::BestAreas(items, covered);
+    std::vector<Data::MaterialArea> areas = Data::BestAreas(items, covered, Map::m_LoadMasterMode);
     if (areas.empty())
         return false;
     Close();

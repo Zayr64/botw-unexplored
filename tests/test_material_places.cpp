@@ -55,15 +55,42 @@ int main()
     }
     assert(materials.size() == 94);
     const MaterialSource* first = nullptr;
-    assert(SourcesOf(0, first) == 0 && SourcesOf(0xFFFFFFFFu, first) == 0);
+    assert(SourcesOf(0, first, false) == 0 && SourcesOf(0xFFFFFFFFu, first, true) == 0);
     int listed = 0;
     for (uint32_t item : materials)
     {
-        const int count = SourcesOf(item, first);
+        const int count = SourcesOf(item, first, false);
         assert(count > 0 && first->item == item);
         listed += count;
     }
     assert(listed == MaterialSourcesCount);
+
+    // Master Mode: the same materials, 17 of them with other places; every monster part as many or more
+    std::set<uint32_t> others;
+    const auto places = [&](uint32_t item, bool master, bool shops) {
+        const MaterialSource* from = nullptr;
+        const int count = SourcesOf(item, from, master);
+        int sum = 0;
+        for (int i = 0; i < count; ++i)
+            if (shops || std::string(PlaceGroups[from[i].group].label) != "Shops")
+                sum += PlaceGroups[from[i].group].count;
+        return sum;
+    };
+    for (int i = 0; i < MasterModeSourcesCount; ++i)
+    {
+        assert(MasterModeSources[i].group < PlaceGroupsCount && materials.count(MasterModeSources[i].item) == 1);
+        assert(i == 0 || MasterModeSources[i - 1].item <= MasterModeSources[i].item);
+        others.insert(MasterModeSources[i].item);
+    }
+    assert(others.size() == 17);
+    int fewer = 0;
+    for (uint32_t item : materials)
+    {
+        assert(others.count(item) == 1 || places(item, true, true) == places(item, false, true));
+        assert(places(item, true, true) - places(item, true, false) == places(item, false, true) - places(item, false, false));
+        fewer += places(item, true, false) < places(item, false, false);
+    }
+    assert(fewer == 1); // Luminous Stone: two Luminous Taluses fewer
 
     // Grouping
     assert(ClusterPlaces(nullptr, 0, 50.0f).empty());
@@ -94,7 +121,7 @@ int main()
         for (size_t i = 9; i + 1 < words.size(); i += 2)
         {
             const uint32_t item = static_cast<uint32_t>(std::strtoul(words[i].c_str(), nullptr, 16));
-            if (SourcesOf(item, first) == 0)
+            if (SourcesOf(item, first, false) == 0)
                 without.insert(item);
         }
     }

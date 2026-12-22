@@ -15,7 +15,8 @@ void SaveShare::Clear()
     ++s_Generation;
 }
 
-void SaveShare::SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime, const std::string& profile)
+void SaveShare::SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime, const std::string& profile,
+                        bool masterMode)
 {
     s_Shared = Shared();
     ++s_Generation;
@@ -24,6 +25,7 @@ void SaveShare::SetSave(std::vector<uint8_t> bytes, int slot, uint32_t saveTime,
     s_Shared.slot = slot;
     s_Shared.saveTime = saveTime;
     s_Shared.profile = profile;
+    s_Shared.masterMode = masterMode;
 }
 
 void SaveShare::SetLive(std::vector<uint8_t> bytes, const std::string& profile, bool masterMode)

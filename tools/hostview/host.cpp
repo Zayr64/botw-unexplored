@@ -260,6 +260,11 @@ Result accountInitialize(AccountServiceType) { return 0; }
 void accountExit(void) {}
 Result accountGetLastOpenedUser(AccountUid* uid)
 {
+    if (EnvOn("HOSTVIEW_NO_USER"))
+    {
+        uid->uid[0] = uid->uid[1] = 0;
+        return 0;
+    }
     uid->uid[0] = 4369;
     uid->uid[1] = 8738;
     return 0;

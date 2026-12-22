@@ -18,6 +18,7 @@ namespace
 
     constexpr float ChipScale = 0.34f;
     constexpr float ChipDotSpace = 16.0f;
+    constexpr float ChipMarkSpace = 24.0f;
 }
 
 void SwitchStyle::SelectionFrame(ShapeBatch& shapes, float left, float bottom, float right, float top, float radius,
@@ -176,24 +177,41 @@ float SwitchStyle::CapHeight(Font& font, float scale)
     return font.GlyphTopBottom('H', scale).x;
 }
 
-float SwitchStyle::ChipWidth(Font& font, const std::string& text, bool dot)
+float SwitchStyle::ChipWidth(Font& font, const std::string& text, bool dot, bool masterMode)
 {
-    return font.MeasureText(text, ChipScale) + 28.0f + (dot ? ChipDotSpace : 0.0f);
+    return font.MeasureText(text, ChipScale) + 28.0f + (dot ? ChipDotSpace : 0.0f) + (masterMode ? ChipMarkSpace : 0.0f);
 }
 
 float SwitchStyle::Chip(ShapeBatch& shapes, Font& font, const std::string& text, float x, float top, bool anchorRight,
-                        const glm::vec4& background, const glm::vec3* dotColor)
+                        const glm::vec4& background, const glm::vec3* dotColor, bool masterMode)
 {
-    const float dotSpace = dotColor ? ChipDotSpace : 0.0f;
-    const float width = ChipWidth(font, text, dotColor != nullptr);
+    const float markSpace = masterMode ? ChipMarkSpace : 0.0f;
+    const float dotSpace = markSpace + (dotColor ? ChipDotSpace : 0.0f);
+    const float width = ChipWidth(font, text, dotColor != nullptr, masterMode);
     const float left = anchorRight ? x - width : x;
     const float centerY = top - ChipHeight * 0.5f;
     shapes.AddRoundedRect(left, top - ChipHeight, left + width, top, ChipHeight * 0.5f, background);
+    if (masterMode)
+        MasterMark(shapes, glm::vec2(left + 19.0f, centerY), 10.0f);
     if (dotColor)
-        shapes.AddCircle(glm::vec2(left + 18.0f, centerY), 5.0f, glm::vec4(*dotColor, 1.0f));
+        shapes.AddCircle(glm::vec2(left + 18.0f + markSpace, centerY), 5.0f, glm::vec4(*dotColor, 1.0f));
     font.AddTextToBatch(text, glm::vec2(left + 14.0f + dotSpace, centerY - CapHeight(font, ChipScale) * 0.5f), ChipScale,
                         TextColor);
     return width;
+}
+
+void SwitchStyle::MasterMark(ShapeBatch& shapes, const glm::vec2& center, float radius)
+{
+    shapes.AddCircle(center, radius, glm::vec4(glm::vec3(Background), 0.85f));
+    shapes.AddCircle(center, radius - 1.2f, glm::vec4(MasterColor, 1.0f));
+    // The three triangles in one of side 2 * w, its middle a little over that of the disc
+    const float w = (radius - 1.2f) * 0.74f, h = w * 0.87f;
+    const glm::vec2 top(center.x, center.y + h * 1.12f), left(center.x - w, top.y - 2.0f * h), right(center.x + w, left.y);
+    const glm::vec2 midLeft = (top + left) * 0.5f, midRight = (top + right) * 0.5f, base = (left + right) * 0.5f;
+    const glm::vec4 color(TextColor, 1.0f);
+    shapes.AddTriangle(midLeft, midRight, top, color);
+    shapes.AddTriangle(left, base, midLeft, color);
+    shapes.AddTriangle(base, right, midRight, color);
 }
 
 std::string SwitchStyle::SaveDate(uint32_t seconds)
@@ -210,19 +228,21 @@ std::string SwitchStyle::SaveDate(uint32_t seconds)
     return text;
 }
 
-std::string SwitchStyle::SourceText(Source source, uint32_t saveTime, bool brief, glm::vec3& dotColor, bool& hasDot)
+std::string SwitchStyle::SourceText(Source source, uint32_t saveTime, bool masterMode, bool brief, glm::vec3& dotColor,
+                                    bool& hasDot)
 {
     hasDot = source != Source::Save;
+    const std::string mode = !masterMode ? "" : brief ? "Master \xC2\xB7 " : "Master Mode \xC2\xB7 ";
     if (source == Source::Live)
     {
         dotColor = Good;
-        return brief ? "Live" : "Live from the game";
+        return mode + (brief || masterMode ? "Live" : "Live from the game");
     }
     if (source == Source::Copy)
         dotColor = Warn;
     const std::string date = SaveDate(saveTime);
     const std::string label = source == Source::Copy ? "Save copy" : "Save";
     if (date.empty())
-        return label;
-    return brief ? date : label + " \xC2\xB7 " + date;
+        return mode + label;
+    return mode + (brief ? date : label + " \xC2\xB7 " + date);
 }

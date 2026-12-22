@@ -52,25 +52,40 @@ int main()
     }
 
     // The type only goes up, while the level is above the number of the type (not when it is equal)
-    Lynel lynel = {1u, 0.0f, 0.0f, LynelType::Red, true, false, 0u, 0u};
-    assert(Data::LynelTypeAt(lynel, 0.0f) == LynelType::Red);
-    assert(Data::LynelTypeAt(lynel, 39.0f) == LynelType::Red);
-    assert(Data::LynelTypeAt(lynel, 39.1f) == LynelType::Blue);
-    assert(Data::LynelTypeAt(lynel, 56.0f) == LynelType::Blue);
-    assert(Data::LynelTypeAt(lynel, 70.0f) == LynelType::White);
-    assert(Data::LynelTypeAt(lynel, 84.0f) == LynelType::White);
-    assert(Data::LynelTypeAt(lynel, 84.1f) == LynelType::Silver);
+    Lynel lynel = {1u, 0.0f, 0.0f, LynelType::Red, true, false, 0u, 0u, true};
+    assert(Data::LynelTypeAt(lynel, 0.0f, false) == LynelType::Red);
+    assert(Data::LynelTypeAt(lynel, 39.0f, false) == LynelType::Red);
+    assert(Data::LynelTypeAt(lynel, 39.1f, false) == LynelType::Blue);
+    assert(Data::LynelTypeAt(lynel, 56.0f, false) == LynelType::Blue);
+    assert(Data::LynelTypeAt(lynel, 70.0f, false) == LynelType::White);
+    assert(Data::LynelTypeAt(lynel, 84.0f, false) == LynelType::White);
+    assert(Data::LynelTypeAt(lynel, 84.1f, false) == LynelType::Silver);
     lynel.type = LynelType::Blue;
-    assert(Data::LynelTypeAt(lynel, 45.0f) == LynelType::Blue);
-    assert(Data::LynelTypeAt(lynel, 70.0f) == LynelType::White);
+    assert(Data::LynelTypeAt(lynel, 45.0f, false) == LynelType::Blue);
+    assert(Data::LynelTypeAt(lynel, 70.0f, false) == LynelType::White);
     lynel.type = LynelType::White;
-    assert(Data::LynelTypeAt(lynel, 10.0f) == LynelType::White);
-    assert(Data::LynelTypeAt(lynel, 90.0f) == LynelType::Silver);
+    assert(Data::LynelTypeAt(lynel, 10.0f, false) == LynelType::White);
+    assert(Data::LynelTypeAt(lynel, 90.0f, false) == LynelType::Silver);
     lynel.type = LynelType::Silver;
-    assert(Data::LynelTypeAt(lynel, 200.0f) == LynelType::Silver);
+    assert(Data::LynelTypeAt(lynel, 200.0f, false) == LynelType::Silver);
     lynel.type = LynelType::Red;
     lynel.scales = false;
-    assert(Data::LynelTypeAt(lynel, 200.0f) == LynelType::Red);
+    assert(Data::LynelTypeAt(lynel, 200.0f, false) == LynelType::Red);
+
+    // Master Mode: one type up after the level, Gold the last; not the one only it has nor the two of the mountain
+    lynel = {1u, 0.0f, 0.0f, LynelType::White, true, false, 0u, 0u, true};
+    assert(Data::LynelTypeAt(lynel, 0.0f, true) == LynelType::Silver && Data::LynelTypeAt(lynel, 84.1f, true) == LynelType::Gold);
+    lynel.type = LynelType::Silver;
+    assert(Data::LynelTypeAt(lynel, 0.0f, true) == LynelType::Gold && Data::LynelTypeAt(lynel, 0.0f, false) == LynelType::Silver);
+    int keep = 0;
+    for (int i = 0; i < Data::LynelsCount; ++i)
+    {
+        const Lynel& each = Data::Lynels[i];
+        assert(each.type != LynelType::Gold);
+        keep += !each.ranksUp;
+        assert(each.ranksUp || Data::LynelTypeAt(each, 100.0f, true) == each.type);
+    }
+    assert(keep == 3);
 
     // The 50 kill counters, with the points of each kill
     assert(Data::KillPointsCount == 50);

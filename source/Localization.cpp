@@ -6,12 +6,18 @@ namespace
 {
     const std::string english[] = {
         "Exit", // Exit
-        "Choose another profile", // ChooseAnotherProfile
-        "No save data found for that user", // NoSaveDataTitle
-        "Make sure you chose the correct profile.", // NoSaveDataDescription
-        "BotW is running and could not be read", // GameRunningTitle
-        "Open this app once with BotW closed:", // GameRunningDescription
-        "it keeps a copy of the save to show while you play.", // GameRunningDescription2
+        "Choose profile", // ChooseProfile
+        "Try again", // TryAgain
+        "No save found", // NoSaveTitle
+        "This profile has no Breath of the Wild save.", // NoSaveText
+        "The save could not be read", // DamagedSaveTitle
+        "The newest save of this profile is damaged or incomplete.", // DamagedSaveText
+        "No profile chosen", // NoProfileTitle
+        "Choose the profile that plays Breath of the Wild.", // NoProfileText
+        "The profiles could not be read", // ProfileErrorTitle
+        "The console did not answer.", // ProfileErrorText
+        "The game could not be read", // GameRunningTitle
+        "Open this app once with the game closed.\nIt keeps a copy of the save to show while you play.", // GameRunningText
         "No", // No
         "Legend", // Legend
         "B - close", // Close
@@ -49,7 +55,6 @@ namespace
         "Others here", // HintOthersHere
         "Show / hide", // HintShowHide
         "Close", // HintClose
-        "Select", // HintSelect
         "Master mode", // HintMasterMode
         "Normal mode", // HintNormalMode
         "Map completion", // MapCompletionLong
@@ -99,6 +104,7 @@ namespace
         "Igneo", // IgneoTalus
         "Frost", // FrostTalus
         "Only at night", // OnlyAtNight
+        "Only in Master Mode", // OnlyInMasterMode
         "Enemy camps", // EnemyCamps
         "Enemy camp", // EnemyCamp
         "Lynels", // Lynels
@@ -107,6 +113,7 @@ namespace
         "Blue-Maned", // BlueLynel
         "White-Maned", // WhiteLynel
         "Silver", // SilverLynel
+        "Golden", // GoldLynel
         "Breakable walls", // Walls
         "Breakable wall", // BreakableWall
         "Broken", // Broken

@@ -15,10 +15,10 @@ namespace
         return dx * dx + dz * dz <= radius * radius;
     }
 
-    template <typename Function> void EachPlace(uint32_t item, Function function)
+    template <typename Function> void EachPlace(uint32_t item, bool masterMode, Function function)
     {
         const Data::MaterialSource* first = nullptr;
-        const int sources = Data::SourcesOf(item, first);
+        const int sources = Data::SourcesOf(item, first, masterMode);
         for (int s = 0; s < sources; ++s)
         {
             const Data::PlaceGroup& group = Data::PlaceGroups[first[s].group];
@@ -34,17 +34,18 @@ bool Data::CountsForAreas(const PlaceGroup& group)
     return group.kind == PlaceKind::Points && std::strcmp(group.label, "Shops") != 0;
 }
 
-std::vector<Data::PlacePoint> Data::PlacesInArea(uint32_t item, const PlacePoint& center, float radius)
+std::vector<Data::PlacePoint> Data::PlacesInArea(uint32_t item, const PlacePoint& center, float radius,
+                                                 bool masterMode)
 {
     std::vector<PlacePoint> places;
-    EachPlace(item, [&](const PlacePoint& p) {
+    EachPlace(item, masterMode, [&](const PlacePoint& p) {
         if (Inside(p, center.x, center.z, radius))
             places.push_back(p);
     });
     return places;
 }
 
-std::vector<Data::MaterialArea> Data::BestAreas(const std::vector<uint32_t>& items, int& covered)
+std::vector<Data::MaterialArea> Data::BestAreas(const std::vector<uint32_t>& items, int& covered, bool masterMode)
 {
     constexpr int Cells = Columns * Rows;
     const int reach = static_cast<int>(std::ceil(AreaRadius / Cell));
@@ -54,7 +55,7 @@ std::vector<Data::MaterialArea> Data::BestAreas(const std::vector<uint32_t>& ite
     for (size_t m = 0; m < items.size(); ++m)
     {
         std::vector<uint16_t>& of = places[m];
-        EachPlace(items[m], [&](const PlacePoint& p) {
+        EachPlace(items[m], masterMode, [&](const PlacePoint& p) {
             if (of.empty())
                 of.assign(Cells, 0);
             const int column = (p.x - MinX) / Cell, row = (p.z - MinZ) / Cell;

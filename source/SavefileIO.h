@@ -96,7 +96,8 @@ namespace SavefileIO
     bool UnmountSavefile();
 
     // `keep`: where to leave the backup's bytes once parsed.
-    bool LoadBackup(bool masterMode, SaveState& candidate, std::vector<uint8_t>* keep = nullptr);
+    // `newest`: the copy of either mode, `masterMode` then telling which it was.
+    bool LoadBackup(bool& masterMode, SaveState& candidate, std::vector<uint8_t>* keep = nullptr, bool newest = false);
 
     uint32_t GetSavefilePlaytime(const std::string& filepath);
     uint32_t GetSavefileTimestamp(const std::string& captionPath);

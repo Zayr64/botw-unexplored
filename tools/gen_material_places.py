@@ -3,7 +3,8 @@
 
 Usage: gen_material_places.py <botw data> <folder of the radar's answers> <output .cpp>
 
-<botw data>: https://github.com/leoetlino/botw, the folders Map/MainField, Actor/ShopData and Ecosystem.
+<botw data>: https://github.com/leoetlino/botw, the folders Map/MainField, Map/AocMainField, Actor/ShopData and
+Ecosystem.
 The radar's answers (https://radar.zeldamods.org), saved as they come:
   lotm.json, onehit.json   /objs/MainField?q=lotm:1 (and onehit:1)&limit=-1&withMapNames=0
   rail_<hash id>.json      /rail/<hash id> of the three dragons (DRAGONS)
@@ -12,6 +13,11 @@ What counts as a place, by hand (SOURCES): what grows or lives there as such, th
 table gives the material often enough to go there for it. Left out: crates, barrels, pots, trees and loose rocks, which
 give a bit of everything everywhere; the objects of the Master Mode, of the One-Hit Obliterator and of the nights of
 the Lord of the Mountain, which are not always there; the other field of the DLC.
+
+Master Mode has a table of its own for the materials whose places are others there: every enemy one type up (RANK_UP, as
+uking::aoc::HardModeManager::rankUpEnemy of zeldaret/botw, but those the Expansion Pass's map marks), those only that
+mode has, and the silver enemies as a source of three ores (each gives 0.3 to 0.75 of them), which Normal Mode's map
+does not place.
 """
 import json
 import pathlib
@@ -37,26 +43,38 @@ def enemies(label, pattern):
     return (label, re.compile(pattern))
 
 
-BOKOBLIN = enemies("Bokoblins", r"Enemy_Bokoblin_(?!Dark|Gold)\w+")
-BOKOBLIN_2 = enemies("Bokoblins, blue or stronger", r"Enemy_Bokoblin_(Middle|Senior|Guard_Middle)\w*")
-LIZALFOS = enemies("Lizalfos", r"Enemy_Lizalfos_(?!Dark|Gold)\w+")
-LIZALFOS_2 = enemies("Lizalfos, blue or stronger", r"Enemy_Lizalfos_(Middle|Senior|Guard_Middle)\w*")
-MOBLIN = enemies("Moblins", r"Enemy_Moriblin_(?!Dark|Gold)\w+")
-MOBLIN_2 = enemies("Moblins, blue or stronger", r"Enemy_Moriblin_(Middle|Senior)\w*")
-LYNEL = enemies("Lynels", r"Enemy_Lynel_(?!Dark|Gold)\w+")
+BOKOBLIN = enemies("Bokoblins", r"Enemy_Bokoblin_\w+")
+BOKOBLIN_2 = enemies("Bokoblins, blue or stronger", r"Enemy_Bokoblin_(Middle|Senior|Dark|Gold|Guard_Middle)\w*")
+LIZALFOS = enemies("Lizalfos", r"Enemy_Lizalfos_\w+")
+LIZALFOS_2 = enemies("Lizalfos, blue or stronger", r"Enemy_Lizalfos_(Middle|Senior|Dark|Gold|Guard_Middle)\w*")
+MOBLIN = enemies("Moblins", r"Enemy_Moriblin_\w+")
+MOBLIN_2 = enemies("Moblins, blue or stronger", r"Enemy_Moriblin_(Middle|Senior|Dark|Gold)\w*")
+LYNEL = enemies("Lynels", r"Enemy_Lynel_\w+")
 HINOX = enemies("Hinoxes", r"Enemy_Giant_(Junior|Middle|Senior)")
 HINOX_ALL = enemies("Hinoxes", r"Enemy_Giant_\w+")
 OCTOROK = enemies("Octoroks", r"Enemy_Octarock\w*")
 MOLDUGA = enemies("Moldugas", r"Enemy_Sandworm")
+SILVER = enemies("Enemies, silver or stronger", r"Enemy_(Bokoblin|Moriblin|Lizalfos|Lynel)_(Dark|Gold)")
 GUARDIAN = enemies("Guardians", r"Enemy_Guardian_[ABC](_\w+)?")
 HUSK = ("Broken Guardians", ["FldObj_RuinGuardian_A_Dynamic", "FldObj_RuinGuardianSand_A_Dynamic"])
 BURIED = ("Buried parts", ["TreasureSpot_00"])  # only those of the table RuinGuardian
+
+RANK_UP = {"Enemy_%s_%s" % (family, low): "Enemy_%s_%s" % (family, high)
+           for family in ("Bokoblin", "Moriblin", "Lizalfos", "Lynel")
+           for low, high in (("Junior", "Middle"), ("Middle", "Senior"), ("Senior", "Dark"))}
+RANK_UP.update({"Enemy_%s_%s" % (family, low): "Enemy_%s_%s" % (family, high) for family in ("Giant", "Golem")
+                for low, high in (("Junior", "Middle"), ("Middle", "Senior"))})
+RANK_UP.update({"Enemy_%s_Guard_Junior%s" % (family, end): "Enemy_%s_Guard_Middle%s" % (family, end)
+                for family, end in (("Bokoblin", ""), ("Bokoblin", "_Ambush"), ("Bokoblin", "_TreeHouseTop"),
+                                    ("Lizalfos", ""), ("Lizalfos", "_LongVisibility"))})
+RANK_UP["Enemy_Lizalfos_Junior_Guard_Ambush"] = "Enemy_Lizalfos_Middle_Guard_Ambush"
 
 
 def wild(*actors):
     return ("In the wild", list(actors))
 
 
+MASTER_MODE_TOO = {"Item_Ore_B": SILVER, "Item_Ore_C": SILVER, "Item_Ore_D": SILVER}
 SOURCES = {
     "Item_Ore_A": [RARE, golems("Senior")],
     "Item_Ore_B": [RARE, golems("Junior", "Fire", "Senior")],
@@ -117,11 +135,12 @@ def parse(path):
         name = re.search(r"UnitConfigName: (\S+)", block)
         place = re.search(r"^\s*Translate: \[([^\]]+)\]", block, re.M)
         hash_id = re.search(r"^\s*HashId: (?:!u )?(0x[0-9a-f]+|\d+)", block, re.M)
-        if name and place and hash_id and "IsHardModeActor: true" not in block:
+        if name and place and hash_id:
             x, _, z = (float(v) for v in place.group(1).split(","))
             table = re.search(r"DropTable: (\w+)", block)
             out.append((name.group(1), int(hash_id.group(1), 0), round(x), round(z), "ForSale" in block,
-                        table.group(1) if table else ""))
+                        table.group(1) if table else "", "IsHardModeActor: true" in block,
+                        "DisableRankUpForHardMode: true" in block or "UniqueName: " in block))
     return out
 
 
@@ -176,22 +195,30 @@ def region(beco, numbers, step=40):
 
 def main():
     data, radar, output = (pathlib.Path(a) for a in sys.argv[1:4])
-    files = sorted((data / "Map/MainField").rglob("*.muunt.yml"))
+    fields = []
     with ProcessPoolExecutor(8) as pool:
-        objects = [o for part in pool.map(parse, files) for o in part]
+        for folder in ("Map/MainField", "Map/AocMainField"):
+            files = sorted((data / folder).rglob("*.muunt.yml"))
+            fields.append([o for part in pool.map(parse, files) for o in part])
+    objects, dlc = fields
+    if any(o[6] for o in objects):
+        sys.exit("the map without the Expansion Pass has something only of Master Mode")
     skip = {o["hash_id"] for name in ("lotm", "onehit")
             for o in json.loads((radar / (name + ".json")).read_text(encoding="utf-8"))}
     objects = [o for o in objects if o[1] not in skip]
-    by_actor = {}
+    by_actor, master = {}, {}
     for o in objects:
         by_actor.setdefault(o[0], []).append(o)
+    keeps = {o[1] for o in dlc if o[7]}
+    for o in objects + [o for o in dlc if o[6] and o[0].startswith("Enemy_")]:
+        master.setdefault(o[0] if o[1] in keeps else RANK_UP.get(o[0], o[0]), []).append(o)
 
     sellers = {}
     for path in (data / "Actor/ShopData").glob("Npc_*.yml"):
         for item in set(re.findall(r"ItemName\d+: (?:!str64 )?(\S+)", path.read_text(encoding="utf-8"))):
             sellers.setdefault(item, []).append(path.name.split(".")[0])
 
-    groups, group_of, sources = [], {}, []
+    groups, group_of, sources, master_sources = [], {}, [], []
 
     def group(label, kind, points):
         key = (label, kind, tuple(points))
@@ -200,24 +227,34 @@ def main():
             groups.append(key)
         return group_of[key]
 
+    def points_of(source, units):
+        """The places of a source among these units, and its group's label."""
+        label, actors = source
+        names = sorted(n for n in units if actors.fullmatch(n)) if hasattr(actors, "fullmatch") else actors
+        points = sorted({(o[2], o[3]) for n in names for o in units.get(n, ())
+                         if not o[4] and (n != "TreasureSpot_00" or o[5] == "RuinGuardian")})
+        if label == "Lynels":  # two of them share a place: a flag of the story swaps one for the other
+            points = [p for i, p in enumerate(points)
+                      if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 > 900 for q in points[:i])]
+        return label, points
+
     areas = re.split(r"^- ", (data / "Ecosystem/AreaData.yml").read_text(encoding="utf-8"), flags=re.M)[1:]
     beco = (data / "Ecosystem/FieldMapArea.beco").read_bytes()
     for actor in sorted(set(SOURCES) | set(REGIONS)):
-        found = []
+        found, others = [], []
         for source in SOURCES.get(actor, []):
             if isinstance(source, str):
                 rails = json.loads((radar / ("rail_%d.json" % DRAGONS[source])).read_text(encoding="utf-8"))
                 found.append(group("Route of " + source, ROUTE, route(rails)))
                 continue
-            label, actors = source
-            names = sorted(n for n in by_actor if actors.fullmatch(n)) if hasattr(actors, "fullmatch") else actors
-            points = sorted({(o[2], o[3]) for n in names for o in by_actor.get(n, ())
-                             if not o[4] and (n != "TreasureSpot_00" or o[5] == "RuinGuardian")})
-            if label == "Lynels":  # two of them share a place: a flag of the story swaps one for the other
-                points = [p for i, p in enumerate(points)
-                          if all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 > 900 for q in points[:i])]
+            label, points = points_of(source, by_actor)
             if points:  # the pumpkins are all on a stand
                 found.append(group(label, POINTS, points))
+            others.append(points_of(source, master))
+        if actor in MASTER_MODE_TOO:
+            others.append(points_of(MASTER_MODE_TOO[actor], master))
+        in_master = [group(label, POINTS, points) for label, points in others if points]
+        differs = bool(in_master) and in_master != found
         if actor in REGIONS:
             numbers = {int(re.search(r"AreaNumber: (\d+)", a).group(1)) for a in areas
                        if re.search(r"name: %s\b" % REGIONS[actor], a)}
@@ -233,8 +270,13 @@ def main():
             found.append(group("Shops", POINTS, sorted(shops)))
         assert found, actor
         sources += [(zlib.crc32(actor.encode()), g, actor) for g in found]
+        if differs:  # every source again: the tables are never mixed
+            in_master += [g for g in found if groups[g][0] == "Shops" or groups[g][1] != POINTS]
+            master_sources += [(zlib.crc32(actor.encode()), g, actor) for g in in_master]
+            print("  Master Mode      %s" % ", ".join("%s %d" % (groups[g][0], len(groups[g][2])) for g in in_master))
         print("%-18s %s" % (actor, ", ".join("%s %d" % (groups[g][0], len(groups[g][2])) for g in found)))
-    sources.sort(key=lambda s: s[0])  # by material, the sources of each in the order above
+    for table in (sources, master_sources):
+        table.sort(key=lambda s: s[0])  # by material, the sources of each in the order above
 
     lines = ["// Generated by tools/gen_material_places.py: do not edit.", '#include "MaterialPlaces.h"', "",
              "namespace Data", "{", "const PlacePoint PlacePoints[] = {"]
@@ -249,7 +291,10 @@ def main():
     lines += ['    {"%s", PlaceKind::%s, %d, %d},' % (g[0], g[1], s, len(g[2])) for g, s in zip(groups, starts)]
     lines += ["};", "const int PlaceGroupsCount = %d;" % len(groups), "", "const MaterialSource MaterialSources[] = {"]
     lines += ["    {0x%08x, %d}, // %s" % (h, g, a) for h, g, a in sources]
-    lines += ["};", "const int MaterialSourcesCount = %d;" % len(sources), "}", ""]
+    lines += ["};", "const int MaterialSourcesCount = %d;" % len(sources), "",
+              "const MaterialSource MasterModeSources[] = {"]
+    lines += ["    {0x%08x, %d}, // %s" % (h, g, a) for h, g, a in master_sources]
+    lines += ["};", "const int MasterModeSourcesCount = %d;" % len(master_sources), "}", ""]
     output.write_bytes("\n".join(lines).encode())
     print(len(set(s[0] for s in sources)), "materials,", len(groups), "groups,", first, "points")
 

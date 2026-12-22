@@ -597,6 +597,39 @@ namespace
         s_PlayerMarker.Render();
     }
 
+    // What only Master Mode has, among what the legend shows: 34 of its chests and one Lynel (0.2.20)
+    void RenderMasterModeMarks()
+    {
+        if (!Map::m_LoadMasterMode)
+            return;
+        const auto mark = [&](const auto& object, const Texture2D* texture, float unitsPerPixel)
+        {
+            if (object.m_Excluded || !Map::m_Legend->ShouldShow(object.m_Found) || !Map::IsInView(object.m_Position, 30.0f))
+                return;
+            const float half = static_cast<float>(texture->m_Width) * unitsPerPixel * Map::m_Zoom * 0.5f;
+            const glm::vec2 center = Map::MapToScreen(object.m_Position);
+            SwitchStyle::MasterMark(Ui::Shapes(), center + glm::vec2(half * 0.85f, half * 0.85f),
+                                    std::min(11.0f, std::max(6.0f, half * 0.55f)));
+        };
+        const auto markChests = [&](const auto* objects, const Data::Chest* chests, int count)
+        {
+            for (int i = 0; i < count; i++)
+                if (chests[i].flags & Data::ChestMasterModeOnly)
+                    mark(objects[i], objects[i].m_Texture, objects[i].m_Scale * objects[i].m_SizeFactor);
+        };
+        if (Map::m_Legend->m_Show[IconButton::ButtonTypes::RareChests])
+        {
+            markChests(Map::m_ArmorChests, Data::ArmorChests, Data::ArmorChestsCount);
+            markChests(Map::m_WeaponChests, Data::WeaponChests, Data::WeaponChestsCount);
+            markChests(Map::m_MaterialChests, Data::MaterialChests, Data::MaterialChestsCount);
+        }
+        if (Map::m_Legend->m_Show[IconButton::ButtonTypes::Lynels])
+            for (int i = 0; i < Data::LynelsCount; i++)
+                if (Data::Lynels[i].masterMode)
+                    mark(Map::m_Lynels[i], Map::m_Lynels[i].m_Texture, Map::m_Lynels[i].m_Scale * Map::m_Lynels[i].m_SizeFactor);
+        Ui::FlushShapes(Map::m_ProjectionMatrix);
+    }
+
     void RenderSelectedObjectHighlight()
     {
         glm::vec2 position;
@@ -672,9 +705,7 @@ namespace
         }
         if (ModalDialogOpen())
         {
-            if (Map::m_NoSavefileDialog->m_IsOpen) // it has two buttons
-                add("Left/Right", Text::HintMove);
-            add("A", Text::HintSelect);
+            add("A", (Map::m_NoSavefileDialog->m_IsOpen ? Map::m_NoSavefileDialog : Map::m_GameRunningDialog)->Action());
             add("+", Text::HintExit);
             return;
         }
@@ -766,7 +797,7 @@ namespace
             add("R", Text::HintAtAim);
             if (HasPlayerPosition())
                 add("L", Text::HintLink);
-            if (SavefileIO::MasterModeFileExists)
+            if (SavefileIO::MasterModeFileExists && SavefileIO::MostRecentNormalModeFile != -1)
                 add("Y", Map::m_LoadMasterMode ? Text::HintNormalMode : Text::HintMasterMode);
 #endif
             add("X", Text::HintLegend);
@@ -852,15 +883,10 @@ bool Map::Init()
 
     // Create UI
     m_Legend = new Legend();
-    m_NoSavefileDialog = new Dialog(glm::vec2(0.0f, 0.0f), 700.0f, 400.0f, Dialog::InvalidSavefile);
-    m_GameRunningDialog = new Dialog(glm::vec2(0.0f, 0.0f), 700.0f, 400.0f, Dialog::GameIsRunning);
+    m_NoSavefileDialog = new Dialog();
+    m_GameRunningDialog = new Dialog();
 
     // Below the chip that tells where the progress comes from
-    m_MasterModeIcon.Create("romfs:/mastermodeicon.png");
-    m_MasterModeIcon.m_Position = glm::vec2(Ui::Right() - 44.0f, Ui::Top() - 88.0f);
-    m_MasterModeIcon.m_Scale = 0.1f;
-    m_MasterModeIcon.m_ProjectionMatrix = Ui::Projection();
-    m_MasterModeIcon.m_ViewMatrix = nullptr;
 
     s_PlayerMarker.Create("romfs:/player.png");
     s_PlayerMarker.m_Scale = 0.5f;
@@ -1366,7 +1392,7 @@ void Map::Update()
             m_CursorFollowsTarget = true;
         }
 #else
-        if (SavefileIO::MostRecentMasterModeFile != -1)
+        if (SavefileIO::MostRecentMasterModeFile != -1 && SavefileIO::MostRecentNormalModeFile != -1)
         {
             const bool requestedMode = !m_LoadMasterMode;
             if (SavefileIO::LoadGamesave(requestedMode))
@@ -1533,8 +1559,8 @@ void Map::Update()
             {
                 m_PrevTouchCount = state.count;
                 const bool onDialog = (m_Legend->m_IsOpen && m_Legend->IsPositionOnLegend(uiTouch)) ||
-                    (m_NoSavefileDialog->m_IsOpen && m_NoSavefileDialog->IsPositionOn(uiTouch)) ||
-                    (m_GameRunningDialog->m_IsOpen && m_GameRunningDialog->IsPositionOn(uiTouch));
+                    m_NoSavefileDialog->m_IsOpen ||
+                    m_GameRunningDialog->m_IsOpen;
                 const bool onKorokCard = m_KorokDialog->m_IsOpen && m_KorokDialog->IsPositionOn(uiTouch);
                 const bool onObjectCard = m_ObjectInfo->m_IsOpen && m_ObjectInfo->IsPositionOn(uiTouch);
                 const bool onFooter = uiTouch.y < Ui::Bottom() + Ui::FooterHeight;
@@ -1740,6 +1766,7 @@ void Map::Render()
             MapObject<Data::WeaponChestIcon>::Render();
             MapObject<Data::ArmorChestIcon>::Render();
         }
+        RenderMasterModeMarks();
         RenderSelectedObjectHighlight();
 #ifdef BOTW_COMPANION
         if (MaterialLayer::Active())
@@ -1770,9 +1797,6 @@ void Map::Render()
         m_Font.BeginBatch();
     }
 #endif
-
-    if (m_LoadMasterMode)
-        m_MasterModeIcon.Render();
 
     if (m_Legend->m_IsOpen)
         m_Legend->Render();
@@ -1896,7 +1920,6 @@ void Map::Destroy()
     m_Font.Destroy();
     MapHd::Destroy(); // before the background, whose Destroy also deletes the shared textured-quad shader
     m_MapBackground.Destroy();
-    m_MasterModeIcon.Destroy();
     s_PlayerMarker.Destroy();
     s_Crosshair.Destroy();
 }
@@ -2258,7 +2281,13 @@ std::string Map::SourceText(glm::vec3& dotColor, bool& hasDot, bool brief)
         return std::string();
     const SwitchStyle::Source source = SavefileIO::LiveSynced ? SwitchStyle::Source::Live
                                      : SavefileIO::GameIsRunning ? SwitchStyle::Source::Copy : SwitchStyle::Source::Save;
-    return SwitchStyle::SourceText(source, SavefileIO::CurrentState.saveTime, brief, dotColor, hasDot);
+    return SwitchStyle::SourceText(source, SavefileIO::CurrentState.saveTime,
+#ifdef BOTW_COMPANION
+                                   false, // the header has the mark
+#else
+                                   m_LoadMasterMode,
+#endif
+                                   brief, dotColor, hasDot);
 }
 
 std::string Map::NearestRankText()
@@ -2284,7 +2313,6 @@ bool Map::IsManuallyMarked(Data::ObjectType type, uint32_t hash)
 TexturedQuad Map::m_MapBackground;
 Font Map::m_Font;
 LineRenderer* Map::m_LineRenderer;
-TexturedQuad Map::m_MasterModeIcon;
 
 float Map::m_Zoom = Map::m_DefaultZoom;
 float Map::m_ViewShift = 0.0f;

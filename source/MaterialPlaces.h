@@ -40,9 +40,12 @@ namespace Data
     extern const int PlaceGroupsCount;
     extern const MaterialSource MaterialSources[]; // sorted by item; the sources of one, the best first
     extern const int MaterialSourcesCount;
+    // Those of the materials whose places are others in Master Mode, all of each
+    extern const MaterialSource MasterModeSources[];
+    extern const int MasterModeSourcesCount;
 
     // The first of a material's sources and how many follow each other; 0 when it has no place on the map.
-    int SourcesOf(uint32_t item, const MaterialSource*& first);
+    int SourcesOf(uint32_t item, const MaterialSource*& first, bool masterMode);
 
     struct PlaceCluster
     {

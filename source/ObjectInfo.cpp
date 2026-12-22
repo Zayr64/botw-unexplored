@@ -132,10 +132,9 @@ void ObjectInfo::Render()
     // A chest's name is what it holds ("Bomb Arrow x10"); until zayr18 it was hidden behind two presses of A.
     // That of a Hinox or a Talus is its type (zayr39).
     const Data::BossType boss = m_Type == Data::ObjectType::Hinox || m_Type == Data::ObjectType::Talus
-        ? Data::FindBossType(m_CompletionHash) : Data::BossType::Count;
-    // So is a Lynel's. In Master Mode the types are one above, with exceptions: not shown there.
-    const Data::Lynel* lynel = m_Type == Data::ObjectType::Lynel && !Map::m_LoadMasterMode
-        ? Data::FindLynel(m_CompletionHash) : nullptr;
+        ? Data::FindBossType(m_CompletionHash, Map::m_LoadMasterMode) : Data::BossType::Count;
+    // So is a Lynel's.
+    const Data::Lynel* lynel = m_Type == Data::ObjectType::Lynel ? Data::FindLynel(m_CompletionHash) : nullptr;
     const std::string name = m_Chest != nullptr && m_Chest->item < Data::ChestItemNamesCount
         ? std::string(Data::ChestItemNames[m_Chest->item])
         : boss != Data::BossType::Count
@@ -143,7 +142,7 @@ void ObjectInfo::Render()
         : lynel != nullptr
         ? Localization::Get(static_cast<Text>(
               static_cast<int>(Text::RedLynel) +
-              static_cast<int>(Data::LynelTypeAt(*lynel, SavefileIO::CurrentState.enemyLevel)))) : m_Name;
+              static_cast<int>(Data::LynelTypeAt(*lynel, SavefileIO::CurrentState.enemyLevel, Map::m_LoadMasterMode)))) : m_Name;
     // In the block the name is in the header, under the type; in the column, under the header
     float top = Ui::CardBlock ? Ui::CardHeaderNamed(m_Icon, 40.0f, title, name, Map::NearestRankText())
                               : Ui::CardHeader(m_Icon, 40.0f, title, Map::NearestRankText());
@@ -161,6 +160,9 @@ void ObjectInfo::Render()
         if (const ShrineTexts::Entry* texts = ShrineTexts::Find(m_CompletionHash))
             if (!texts->trial.empty())
                 top = Ui::Paragraph(top + 2.0f, texts->trial, Ui::CardText, Ui::Colors::Text) - 4.0f;
+
+    if ((m_Chest != nullptr && (m_Chest->flags & Data::ChestMasterModeOnly)) || (lynel != nullptr && lynel->masterMode))
+        top = Ui::MasterModeRow(top);
 
     // What was done and what is left, one line each
     if (m_Quest != nullptr && questStep >= 0)

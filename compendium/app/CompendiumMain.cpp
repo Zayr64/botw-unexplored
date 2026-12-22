@@ -31,6 +31,7 @@
 #include "NewDishes.h"
 #ifdef BOTW_COMPANION
 #include "../../source/MiniBosses.h"
+#include "../../source/SavefileIO.h"
 #ifdef COMPANION_LOG_CARDS
 #include "../../source/Ui.h"
 #endif
@@ -421,6 +422,30 @@ namespace
         return a ? a->name : "?";
     }
 
+    // A new game's pouch has nothing to cook with (0.2.20).
+    bool HasIngredients(const App& app)
+    {
+        for (int i = 0; i < app.pouchCount; i++)
+        {
+            const char* name = app.pouch[i].name;
+            if (strncmp(name, "Item_Cook_", 10) != 0 && (strncmp(name, "Item_", 5) == 0 || strncmp(name, "Animal_", 7) == 0 ||
+                                                         strcmp(name, "BeeHome") == 0))
+                return true;
+        }
+        return false;
+    }
+
+    // The enemy a family's rank stands for: in Master Mode the one above, Golden after Silver (the Yiga keep theirs).
+    std::string RankActor(const Species& species, int rank, bool masterMode)
+    {
+        const std::string actor = species.ranks[rank].actor;
+        const size_t end = actor.find('_', 6); // "Enemy_" and the family
+        if (!masterMode || end == std::string::npos || actor.compare(0, 14, "Enemy_Assassin") == 0)
+            return actor;
+        const std::string family = actor.substr(0, end + 1), type = actor.substr(end + 1);
+        return family + (type == "Junior" ? "Middle" : type == "Middle" ? "Senior" : type == "Dark" ? "Gold" : "Dark");
+    }
+
     // An enemy whose counter is at its limit: more kills add no points.
     bool LevelRowDone(const LevelData& d, const LevelPlan& p, int index)
     {
@@ -600,7 +625,7 @@ namespace
         FILE* f = fopen(DataPath, "rb");
         if (!f)
         {
-            app.error = "cook-data.txt is missing in switch/botw-compendium/ (it is made on the PC from the game's files)";
+            app.error = "The game data is missing\nCopy cook-data.txt to switch/botw-compendium on the SD card.";
             return false;
         }
         std::string text;
@@ -617,7 +642,7 @@ namespace
         if (!app.cook->Load(text.data(), text.size(), error, sizeof(error)) ||
             !app.reserve->Load(text.data(), text.size(), error, sizeof(error)))
         {
-            app.error = std::string("cook-data.txt: ") + error;
+            app.error = std::string("cook-data.txt could not be read\n") + error;
             return false;
         }
 
@@ -628,7 +653,7 @@ namespace
         app.loaded = SaveSource::Load();
         if (app.loaded.kind == SaveSource::Kind::None || !app.save.Load(app.loaded.bytes.data(), app.loaded.bytes.size()))
         {
-            app.error = app.loaded.message.empty() ? "The save could not be read" : app.loaded.message;
+            app.error = app.loaded.message.empty() ? "The save could not be read" : "The save could not be read\n" + app.loaded.message;
             return false;
         }
         app.pouch.resize(PouchSize);
@@ -649,7 +674,7 @@ namespace
         app.armorData.reset(new ArmorData());
         if (!app.armorData->Load(text.data(), text.size(), error, sizeof(error)))
         {
-            app.error = std::string("cook-data.txt: ") + error;
+            app.error = std::string("cook-data.txt could not be read\n") + error;
             return false;
         }
         app.armor.reset(new ArmorPlan());
@@ -736,6 +761,14 @@ namespace
 
     // Where the numbers come from, in BotW Unexplored's words (SwitchStyle): with BotW open the save cannot be read,
     // so a copy is shown, or the game's memory.
+#ifdef BOTW_COMPANION
+    bool MasterModeOf(const App& app)
+    {
+        return g_section == 0 ? SavefileIO::LoadedSavefile && SavefileIO::MasterModeFileLoaded
+                              : app.loaded.kind != SaveSource::Kind::None && !app.loaded.normalMode;
+    }
+#endif
+
     std::string SourceText(const App& app, bool brief, glm::vec3& dot, bool& hasDot)
     {
         hasDot = false;
@@ -744,7 +777,8 @@ namespace
         const SwitchStyle::Source source = app.loaded.kind == SaveSource::Kind::Live ? SwitchStyle::Source::Live
                                          : app.loaded.kind == SaveSource::Kind::Game ? SwitchStyle::Source::Save
                                                                                      : SwitchStyle::Source::Copy;
-        return SwitchStyle::SourceText(source, app.loaded.saveTime, brief, dot, hasDot);
+        // Master Mode: the companion's header has the mark; the BotW Compendium does not know it with the game running
+        return SwitchStyle::SourceText(source, app.loaded.saveTime, false, brief, dot, hasDot);
     }
 
 #ifdef BOTW_COMPANION
@@ -863,6 +897,11 @@ namespace
             dot = g_mapDot;
             hasDot = g_mapHasDot;
         }
+#ifdef BOTW_COMPANION
+        const bool master = MasterModeOf(app);
+#else
+        const bool master = false;
+#endif
         // The title gets shorter when the zoom leaves no room for it; the companion has the sections in its place.
         std::string title = companion ? std::string() : std::string("BotW Compendium");
         float statusW = 0.0f;
@@ -873,14 +912,14 @@ namespace
         auto room = [&]() {
             return ScreenW - ((companion ? 24 - pad : 24) + (title.empty() ? 0.0f : Width(title, 0.62f) + 16) + tabsW() + 12 + rupeesW + statusW + 16);
         };
-        if (!source.empty() && !title.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
+        if (!source.empty() && !title.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot, master) + 16 > room())
             title = "Compendium";
-        if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
+        if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot, master) + 16 > room())
             source = companion && g_section == 0 ? g_mapSourceBrief : SourceText(app, true, dot, hasDot);
         // Only with many rupees and fairies: the tabs come closer before the source is left out.
-        if (companion && !source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
+        if (companion && !source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot, master) + 16 > room())
             pad = 5.0f;
-        if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot) + 16 > room())
+        if (!source.empty() && SwitchStyle::ChipWidth(*g_font, source, hasDot, master) + 16 > room())
             source.clear();
         float x = 24;
         if (!title.empty())
@@ -910,7 +949,7 @@ namespace
         float right = ScreenW - 16;
         if (!source.empty())
             right -= SwitchStyle::Chip(*g_shapes, *g_font, source, right, ScreenH - (HeaderH - SwitchStyle::ChipHeight) / 2,
-                                       true, ChipColor, hasDot ? &dot : nullptr) + 16;
+                                       true, ChipColor, hasDot ? &dot : nullptr, master) + 16;
         if (hasRupees)
         {
             const float w = Width(rupees, 0.46f);
@@ -938,6 +977,7 @@ namespace
     };
 
     std::string DishToggleHint(const App& app);
+    std::vector<int> ArmorGroups(const App& app);
     bool ArmorOnMap(const App& app);
 #ifdef BOTW_COMPANION
     bool ReserveOnMap(const App& app);
@@ -962,7 +1002,8 @@ namespace
             hints.push_back({"L R", g_section >= 0 ? "section" : "tab", 1});
         if (!app.loading && app.error.empty())
         {
-            hints.push_back({app.tab == 3 ? "Up/Down Left/Right" : "Up/Down", "move", 0});
+            if (app.tab != 2 || RowCount(app) > 0)
+                hints.push_back({app.tab == 3 ? "Up/Down Left/Right" : "Up/Down", "move", 0});
             // A list in groups scrolls once its items and titles pass what it shows (until 0.2.8 the items alone).
             if (HasPages(app))
                 hints.push_back({"Left/Right", "page", 2});
@@ -978,7 +1019,8 @@ namespace
 #ifdef BOTW_COMPANION
             if (app.tab == 4)
             {
-                hints.push_back({"ZL ZR", "group", 3});
+                if (ArmorGroups(app).size() > 1) // a new game has one: what is missing
+                    hints.push_back({"ZL ZR", "group", 3});
                 if (ArmorOnMap(app))
                     hints.push_back({"A", "show on map", 3});
             }
@@ -1495,7 +1537,8 @@ namespace
                 Text(Fit(warn, SmallText, width), x, y, SmallText, Warn);
             }
         }
-        const std::string nothing = app.wholePouch    ? "Nothing in the pouch makes this."
+        const std::string nothing = !HasIngredients(app) ? "No ingredients in the pouch yet."
+                                    : app.wholePouch  ? "Nothing in the pouch makes this."
                                     : app.countHidden ? "Nothing free makes this. Y searches the whole pouch, X stops "
                                                         "counting the other needs."
                                                       : "Nothing free makes this. Y searches the whole pouch.";
@@ -1568,8 +1611,8 @@ namespace
                 if (bw > 40)
                 {
                     RoundRect(bx, top + 41, bw, 8, 4, TrackColor);
-                    RoundRect(bx, top + 41, std::max(8.0f, bw * std::min(1.0f, std::max(0.0f, s.bar))), 8, 4,
-                              glm::vec4(s.color, 1.0f));
+                    if (s.bar > 0.0f)
+                        RoundRect(bx, top + 41, std::max(8.0f, bw * std::min(1.0f, s.bar)), 8, 4, glm::vec4(s.color, 1.0f));
                 }
             }
             if (!s.note.empty())
@@ -1767,10 +1810,10 @@ namespace
 
 #ifdef BOTW_COMPANION
     // The sources of a material on the map, as "Ore deposits 1,932 · Taluses 40"; empty when it has no place there.
-    std::string SourcesText(uint32_t item)
+    std::string SourcesText(uint32_t item, bool masterMode)
     {
         const Data::MaterialSource* first = nullptr;
-        const int count = Data::SourcesOf(item, first);
+        const int count = Data::SourcesOf(item, first, masterMode);
         std::string text;
         for (int i = 0; i < count; i++)
         {
@@ -1788,7 +1831,8 @@ namespace
         const std::vector<ReserveItem> items = ReserveItems(app);
         const Data::MaterialSource* first = nullptr;
         return app.cursor[1] >= 0 && app.cursor[1] < static_cast<int>(items.size()) &&
-               Data::SourcesOf(app.plan->materials[app.rows[items[app.cursor[1]].row].index].item, first) > 0;
+               Data::SourcesOf(app.plan->materials[app.rows[items[app.cursor[1]].row].index].item, first,
+                               !app.loaded.normalMode) > 0;
     }
 
     CompendiumSection::MaterialRequest MapRequest(const App& app, const ReserveItem& it)
@@ -1801,7 +1845,8 @@ namespace
     bool InAreas(const App& app, const ReserveItem& it)
     {
         const Data::MaterialSource* first = nullptr;
-        const int sources = it.group < 2 ? Data::SourcesOf(app.plan->materials[app.rows[it.row].index].item, first) : 0;
+        const int sources = it.group < 2 ? Data::SourcesOf(app.plan->materials[app.rows[it.row].index].item, first,
+                                                        !app.loaded.normalMode) : 0;
         for (int i = 0; i < sources; i++)
             if (Data::CountsForAreas(Data::PlaceGroups[first[i].group]))
                 return true;
@@ -1864,7 +1909,7 @@ namespace
         y += 46; // nothing under the bar: the fraction on top says it
 #ifdef BOTW_COMPANION
         // Where it is found (0.2.15): the sources A shows on the map
-        const std::string where = SourcesText(m.item);
+        const std::string where = SourcesText(m.item, !app.loaded.normalMode);
         if (!where.empty())
         {
             Text(Fit(where, SmallText, width), x, y - 10, SmallText, Accent);
@@ -2641,9 +2686,15 @@ namespace
             const SpeciesState& st = p.species[s];
             const float fx = left + s * (famW + gap);
             RoundRect(fx, y, famW, famH, 10, CardColor);
-            Icons::Enemy(sp.ranks[std::max(0, st.current)].actor, fx + 8, y + 8, 44);
-            const std::string name = st.current >= 0 ? NameOf(app, Crc32(sp.ranks[st.current].actor)) : "No rank yet";
-            Text(Fit(name, SmallText, famW - 68), fx + 60, y + 22, SmallText, st.current >= 0 ? TextColor : TextDim);
+            const std::string actor = RankActor(sp, std::max(0, st.current), !app.loaded.normalMode);
+            Icons::Enemy(actor.c_str(), fx + 8, y + 8, 44);
+            const std::string name = st.current < 0 ? "No rank yet"
+                                     : actor == "Enemy_Assassin_Shooter_Junior" ? "Yiga Footsoldier" // not in the data
+                                                                                 : NameOf(app, Crc32(actor.c_str()));
+            // The longest names a little smaller, before they are cut ("Yiga Footsoldier")
+            const float nameRoom = famW - 66;
+            const float nameScale = std::max(SmallText * 0.80f, std::min(SmallText, SmallText * nameRoom / std::max(1.0f, Width(name, SmallText))));
+            Text(Fit(name, nameScale, nameRoom + 1), fx + 60, y + 22, nameScale, st.current >= 0 ? TextColor : TextDim);
             if (st.current + 1 < sp.rankCount)
             {
                 const float from = st.current > 0 ? sp.ranks[st.current - 1].value : 0.0f;
@@ -2651,8 +2702,8 @@ namespace
                 const float f = to > from ? (p.enemyLevel - from) / (to - from) : 0.0f;
                 const float bw = famW - 76;
                 RoundRect(fx + 60, y + 30, bw, 6, 3, TrackColor);
-                RoundRect(fx + 60, y + 30, std::max(6.0f, bw * std::min(1.0f, std::max(0.0f, f))), 6, 3,
-                          glm::vec4(Gold, 1.0f));
+                if (f > 0.0f)
+                    RoundRect(fx + 60, y + 30, std::max(6.0f, bw * std::min(1.0f, f)), 6, 3, glm::vec4(Gold, 1.0f));
                 snprintf(buf, sizeof(buf), "next at %.0f", to);
                 Text(Fit(buf, SmallText, famW - 68), fx + 60, y + 52, SmallText, TextDim);
             }
@@ -2787,9 +2838,13 @@ namespace
     }
 #endif
 
-    void Message(const std::string& text, const glm::vec3& color)
+    // In the middle of the tab, as the map's notices: what happened, and under it (after a line break) what to do.
+    void Message(const std::string& text)
     {
-        Text(text, 80, 300, 0.48f, color, ALIGN_LEFT, ScreenW - 160);
+        const size_t end = text.find('\n');
+        Text(text.substr(0, end), ScreenW / 2, 338, 0.56f, TextColor, ALIGN_CENTER);
+        if (end != std::string::npos)
+            Text(text.substr(end + 1), ScreenW / 2, 384, 0.42f, TextDim, ALIGN_CENTER);
     }
 
     int RowCount(const App& app)
@@ -3012,9 +3067,9 @@ namespace
         if (content)
         {
             if (app.loading)
-                Message("Reading the save and cooking every combination...", TextDim);
+                Message("Reading the save...");
             else if (!r.ok)
-                Message(app.error, Warn);
+                Message(app.error);
             else if (app.tab == 0)
                 DishesTab(app);
             else if ((app.tab == 4 || (app.tab == 1 && app.armorView)) && app.armor)

@@ -11,6 +11,7 @@ namespace Data
         Blue,
         White,
         Silver,
+        Gold, // in Master Mode only: no Lynel of the map is one, the mode makes it from a Silver
         Count
     };
 
@@ -24,12 +25,13 @@ namespace Data
         bool masterMode; // only in Master Mode
         uint32_t from;   // CRC32 of the flag that makes it, or 0
         uint32_t until;  // CRC32 of the flag that removes it, or 0
+        bool ranksUp;    // Master Mode puts the next type in its place
     };
 
     extern const Lynel Lynels[]; // sorted by hash
     extern const int LynelsCount;
 
-    // The enemy level above which each type but the last gives way to the next.
+    // The enemy level above which each type up to White gives way to the next.
     extern const float LynelLevels[];
 
     // The game's hidden level: the points of each kill counter times its kills, summed, times EnemyLevelPerPoint.
@@ -42,12 +44,15 @@ namespace Data
     extern const int KillPointsCount;
     extern const float EnemyLevelPerPoint;
 
-    // The type of a Lynel at this enemy level in Normal Mode, as ksys::eco::LevelSensor::scaleActor picks it
-    // (zeldaret/botw): from the type the map places, up while the level is above the number of the type.
-    inline LynelType LynelTypeAt(const Lynel& lynel, float enemyLevel)
+    // The type of a Lynel at this enemy level, as ksys::eco::LevelSensor::scaleActor picks it (zeldaret/botw): from the
+    // type the map places, up while the level is above the number of the type. In Master Mode
+    // uking::aoc::HardModeManager::rankUpEnemy puts it one more up after that.
+    inline LynelType LynelTypeAt(const Lynel& lynel, float enemyLevel, bool masterMode)
     {
         int type = static_cast<int>(lynel.type);
-        while (lynel.scales && type + 1 < static_cast<int>(LynelType::Count) && enemyLevel > LynelLevels[type])
+        while (lynel.scales && type < static_cast<int>(LynelType::Silver) && enemyLevel > LynelLevels[type])
+            ++type;
+        if (masterMode && lynel.ranksUp && type < static_cast<int>(LynelType::Gold))
             ++type;
         return static_cast<LynelType>(type);
     }

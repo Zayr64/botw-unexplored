@@ -19,6 +19,7 @@ public:
 
     void AddRect(float left, float bottom, float right, float top, const glm::vec4& color);
     void AddRoundedRect(float left, float bottom, float right, float top, float radius, const glm::vec4& color);
+    void AddTriangle(const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec4& color);
     void AddCircle(const glm::vec2& center, float radius, const glm::vec4& color);
     void AddRing(const glm::vec2& center, float innerRadius, float outerRadius, const glm::vec4& color);
 
