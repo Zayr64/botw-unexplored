@@ -1,6 +1,7 @@
 #include "Map.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +29,7 @@
 #include "ShrineTexts.h"
 #include "ManualProgress.h"
 #include "MaterialLayer.h"
+#include "MiniBosses.h"
 #include "Navigation.h"
 #include "ModeChangeDecision.h"
 #include "SwitchStyle.h"
@@ -57,6 +59,19 @@ namespace
         uint32_t hash;
         glm::vec2 position;
     };
+    // 0.2.17: a trip from a tab (A on Armor, Reserve and EXP): B goes back, with the camera and the zoom of before
+    struct
+    {
+        bool on = false;
+        bool back = false; // B was pressed
+        glm::vec2 camera;
+        float zoom = 1.0f;
+    } s_Trip;
+    // The card opened with a place of the layer, not by hand: B does not stop at it
+    StackMember s_PlaceCard;
+    bool s_HasPlaceCard = false;
+    bool IsOpenCard(const StackMember& member);
+
     std::vector<StackMember> s_Stack;
     int s_StackRank = 0;
     // Icons closer than this on the screen, in texture pixels of an icon (most are 64), cover each other.
@@ -314,6 +329,35 @@ namespace
         Map::m_ObjectInfo->SetOpen(true);
     }
 
+#ifdef BOTW_COMPANION
+    // The card of the object at the place the map went to, whether or not the legend shows its icon (0.2.17).
+    void OpenPlaceCard()
+    {
+        s_HasPlaceCard = false;
+        const MaterialLayer::Place* const place = MaterialLayer::CurrentPlace();
+        if (place == nullptr)
+            return;
+        Map::CloseInfoPanels();
+        s_Stack.clear();
+        if (place->hash == 0)
+            return;
+        std::vector<MapEntry> entries;
+        CollectObjects(entries);
+        const MapEntry* best = nullptr; // a quest can have more than one place
+        for (const MapEntry& entry : entries)
+            if (static_cast<int>(entry.type) == place->type && entry.hash == place->hash &&
+                (best == nullptr || glm::distance(entry.position, place->at) < glm::distance(best->position, place->at)))
+                best = &entry;
+        if (best == nullptr)
+            return;
+        s_PlaceCard = {best->type, best->hash, best->position};
+        s_HasPlaceCard = true;
+        OpenObject(*best);
+        if (MaterialLayer::OverMap()) // no panel beside this card: it says what is there, not what it was opened for
+            Ui::Toast(MaterialLayer::PlaceName());
+    }
+#endif
+
 #ifdef COMPANION_LOG_CARDS
     // Every card of the map in each of its states, once, drawn into a frame and thrown away: how tall its content is
     // (CARD and KOROK, in units of the virtual screen from the top of the panel), against the room down to the
@@ -505,6 +549,8 @@ namespace
     }
 
 #ifdef BOTW_COMPANION
+    void OpenPlaceCard();
+
     // The map glides to the material's place; with a source just chosen, at a zoom that shows what is around it.
     void GoToMaterial(bool newSource)
     {
@@ -517,6 +563,28 @@ namespace
         Map::m_CursorPosition = Map::m_TargetCameraPosition;
         Map::m_HasTargetCameraPosition = true;
         Map::m_CursorFollowsTarget = true;
+        OpenPlaceCard();
+    }
+
+    void BeginTrip()
+    {
+        s_Trip.on = true;
+        s_Trip.back = false;
+        s_Trip.camera = Map::m_CameraPosition;
+        s_Trip.zoom = Map::m_Zoom;
+    }
+
+    void EndTrip()
+    {
+        MaterialLayer::Close();
+        Map::CloseInfoPanels();
+        s_HasPlaceCard = false;
+        Map::m_CameraPosition = Map::m_CursorPosition = s_Trip.camera;
+        Map::m_Zoom = s_Trip.zoom;
+        Map::m_HasTargetCameraPosition = false;
+        Map::m_CursorFollowsTarget = false;
+        s_Trip.on = false;
+        s_Trip.back = true;
     }
 #endif
 
@@ -610,6 +678,9 @@ namespace
 
         const bool korokCard = Map::m_KorokDialog->m_IsOpen;
         const bool objectCard = Map::m_ObjectInfo->m_IsOpen;
+#ifdef BOTW_COMPANION
+        const bool pins = MaterialLayer::Active() && MaterialLayer::OverMap();
+#endif
         if (Map::m_Legend->m_IsOpen)
         {
             add("A", Text::HintShowHide);
@@ -618,6 +689,20 @@ namespace
 #endif
             add("B", Text::HintClose);
         }
+#ifdef BOTW_COMPANION
+        else if (MaterialLayer::Active() && !pins)
+        {
+            if (MaterialLayer::HasStops())
+                add("A", MaterialLayer::ShowsAreas() ? Text::HintNextArea : Text::HintNext);
+            if (MaterialLayer::SourceCount() > 1)
+                add("ZL ZR", MaterialLayer::CurrentPlace() ? Text::HintType : Text::HintSource, 2);
+            if (HasPlayerPosition())
+                add("Y", Text::HintLink);
+            add("B", s_Trip.on ? Text::HintBack : Text::HintFullMap);
+            if (s_Trip.on)
+                add("X", Text::HintFullMap);
+        }
+#endif
         else if (korokCard || objectCard)
         {
             if (korokCard && Map::m_KorokDialog->HasImage())
@@ -629,24 +714,14 @@ namespace
 #ifdef BOTW_COMPANION
             if (!Map::NearestRankText().empty())
                 add("Left/Right", Text::HintOthersHere);
+            if (pins && MaterialLayer::SourceCount() > 1)
+                add("ZL ZR", Text::HintNextPlace, 2);
 #else
             add("ZL ZR", Text::HintPreviousNext);
 #endif
             add("B", Text::HintBack);
             add("X", Text::HintLegend);
         }
-#ifdef BOTW_COMPANION
-        else if (MaterialLayer::Active())
-        {
-            if (MaterialLayer::HasStops())
-                add("A", MaterialLayer::ShowsAreas() ? Text::HintNextArea : Text::HintNext);
-            if (MaterialLayer::SourceCount() > 1)
-                add("ZL ZR", Text::HintSource, 2);
-            if (HasPlayerPosition())
-                add("Y", Text::HintLink);
-            add("B", Text::HintFullMap);
-        }
-#endif
         else
         {
             // The object under the aim, which A opens
@@ -666,7 +741,12 @@ namespace
                 add("A", Text::HintAtAim);
             if (HasPlayerPosition())
                 add("Y", Text::HintLink);
-            add("ZR", Text::HeroPath);
+            if (!pins)
+                add("ZR", Text::HeroPath);
+            else if (MaterialLayer::SourceCount() > 1)
+                add("ZL ZR", Text::HintNextPlace, 2);
+            if (pins && s_Trip.on)
+                add("B", Text::HintBack);
 #else
             add("ZL ZR", Text::HintNearest);
             add("R", Text::HintAtAim);
@@ -698,7 +778,11 @@ namespace
 #endif
 #ifdef BOTW_COMPANION
             if (MaterialLayer::Active())
-                MaterialLayer::RenderPanel();
+            {
+                // Beside the card of a mini-boss; the card of a chest or a shrine says enough by itself
+                if (!LeftPanelOpen() || !MaterialLayer::OverMap())
+                    MaterialLayer::RenderPanel(Ui::Left() + (LeftPanelOpen() ? Ui::PanelWidth : 0.0f));
+            }
             else
 #endif
             if (!LeftPanelOpen())
@@ -1174,8 +1258,9 @@ void Map::Update()
 
 #ifdef BOTW_COMPANION
     // 0.2.15: over a material's places, A goes to the next nearest, ZL/ZR change the source and B or the legend bring
-    // the whole map back. The sticks, the D-Pad and Y work as ever; there is nothing to open.
-    const bool materialShown = MaterialLayer::Active();
+    // the whole map back. The sticks, the D-Pad and Y work as ever; there is nothing to open. On a trip from a tab
+    // (0.2.17) B goes back to it, and X brings the whole map.
+    const bool materialShown = MaterialLayer::Active() && !MaterialLayer::OverMap();
     if (materialShown && !imageViewerWasOpen && !modalDialogOpen)
     {
         if ((buttonsPressed & HidNpadButton_A) && MaterialLayer::HasStops())
@@ -1188,9 +1273,42 @@ void Map::Update()
             MaterialLayer::StepSource((buttonsPressed & HidNpadButton_ZR) ? 1 : -1);
             GoToMaterial(true);
         }
-        if (buttonsPressed & (HidNpadButton_B | HidNpadButton_X))
+        else if ((buttonsPressed & HidNpadButton_Y) && HasPlayerPosition()) // here: with a card open Y is the card's
+        {
+            m_TargetCameraPosition = PlayerMapPosition();
+            m_HasTargetCameraPosition = true;
+            m_CursorFollowsTarget = true;
+        }
+        else if ((buttonsPressed & HidNpadButton_B) && s_Trip.on)
+            EndTrip();
+        else if (buttonsPressed & (HidNpadButton_B | HidNpadButton_X))
+        {
             MaterialLayer::Close();
-        buttonsPressed &= ~static_cast<u64>(HidNpadButton_A | HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_B);
+            CloseInfoPanels();
+            if (s_Trip.on)
+                buttonsPressed &= ~static_cast<u64>(HidNpadButton_X);
+            s_Trip.on = false;
+        }
+        buttonsPressed &= ~static_cast<u64>(HidNpadButton_A | HidNpadButton_ZL | HidNpadButton_ZR | HidNpadButton_B |
+                                            HidNpadButton_Y);
+    }
+    // The pins of a piece of armor (0.2.17): the map works as ever under them, but ZL/ZR go through its places and B,
+    // with nothing opened by hand, goes back to the tab.
+    else if (MaterialLayer::OverMap() && !imageViewerWasOpen && !modalDialogOpen)
+    {
+        if ((buttonsPressed & (HidNpadButton_ZL | HidNpadButton_ZR)) && MaterialLayer::SourceCount() > 1 && !m_Legend->m_IsOpen)
+        {
+            MaterialLayer::StepSource((buttonsPressed & HidNpadButton_ZR) ? 1 : -1);
+            GoToMaterial(true);
+        }
+        if ((buttonsPressed & HidNpadButton_B) && s_Trip.on &&
+            (!LeftPanelOpen() || (s_HasPlaceCard && IsOpenCard(s_PlaceCard))))
+        {
+            EndTrip();
+            buttonsPressed &= ~static_cast<u64>(HidNpadButton_B);
+        }
+        if (!m_Legend->m_IsOpen)
+            buttonsPressed &= ~static_cast<u64>(HidNpadButton_ZL | HidNpadButton_ZR);
     }
 #endif
 
@@ -1277,7 +1395,11 @@ void Map::Update()
         m_CursorFollowsTarget = false;
     }
 
-    if (!imageViewerWasOpen && !m_Legend->m_IsOpen && !m_KorokDialog->m_IsOpen && !m_ObjectInfo->m_IsOpen && !modalDialogOpen)
+    bool cardInTheWay = m_KorokDialog->m_IsOpen || m_ObjectInfo->m_IsOpen;
+#ifdef BOTW_COMPANION
+    cardInTheWay = cardInTheWay && !materialShown; // the card of a mini-boss opens by itself
+#endif
+    if (!imageViewerWasOpen && !m_Legend->m_IsOpen && !cardInTheWay && !modalDialogOpen)
     {
         // zayr7: the cursor is the crosshair at the screen center; the D-Pad moves the map under it:
         // a step for each press, then it keeps going while held.
@@ -1414,7 +1536,7 @@ void Map::Update()
                     {
                         bool selected = false;
 #ifdef BOTW_COMPANION
-                        if (!MaterialLayer::Active())
+                        if (!MaterialLayer::Active() || MaterialLayer::OverMap())
 #endif
                             selected = SavefileIO::LoadedSavefile && OpenNearestObject(ScreenToMap(touchPosition));
                         m_IsDragging = !selected;
@@ -1515,7 +1637,7 @@ void Map::Render()
 
     bool everything = SavefileIO::LoadedSavefile;
 #ifdef BOTW_COMPANION
-    if (MaterialLayer::Active())
+    if (MaterialLayer::Active() && !MaterialLayer::OverMap())
     {
         everything = false;
         MaterialLayer::Render();
@@ -1602,6 +1724,10 @@ void Map::Render()
             MapObject<Data::ArmorChestIcon>::Render();
         }
         RenderSelectedObjectHighlight();
+#ifdef BOTW_COMPANION
+        if (MaterialLayer::Active())
+            MaterialLayer::Render();
+#endif
 
         RenderPlayer();
     }
@@ -1932,6 +2058,7 @@ void Map::ShowMaterial(uint32_t item, const std::string& name, const std::string
 {
     if (!MaterialLayer::Show({item, name, amount, picture}, HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition))
         return;
+    BeginTrip();
     CloseInfoPanels();
     m_Legend->m_IsOpen = false;
     s_NextMissingActive = false;
@@ -1940,8 +2067,12 @@ void Map::ShowMaterial(uint32_t item, const std::string& name, const std::string
 
 void Map::ShowAreas(const std::vector<MaterialLayer::Material>& materials)
 {
+    const auto start = std::chrono::steady_clock::now();
     if (!MaterialLayer::ShowAreas(materials, HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition))
         return;
+    const long long took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    Log("MAP: best areas for " + std::to_string(materials.size()) + " materials, found in " + std::to_string(took) + " ms");
+    BeginTrip();
     CloseInfoPanels();
     m_Legend->m_IsOpen = false;
     s_NextMissingActive = false;
@@ -1949,31 +2080,103 @@ void Map::ShowAreas(const std::vector<MaterialLayer::Material>& materials)
 }
 #endif
 
-void Map::ShowPlace(const std::vector<glm::vec2>& worldPoints, const std::vector<std::string>& labels)
-{
-    if (worldPoints.empty())
-        return;
 #ifdef BOTW_COMPANION
-    MaterialLayer::Close();
-#endif
+void Map::ShowArmor(const std::string& name, const std::string& picture, const std::vector<glm::vec2>& worldPoints,
+                    const std::vector<std::string>& texts)
+{
     const glm::vec2 from = HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition;
-    size_t best = 0;
-    for (size_t i = 1; i < worldPoints.size(); ++i)
-        if (glm::distance(glm::vec2(worldPoints[i].x, -worldPoints[i].y) * MapScale, from) <
-            glm::distance(glm::vec2(worldPoints[best].x, -worldPoints[best].y) * MapScale, from))
-            best = i;
-    const glm::vec2 target = glm::vec2(worldPoints[best].x, -worldPoints[best].y) * MapScale;
+    std::vector<MapEntry> entries;
+    CollectObjects(entries);
+    std::vector<MaterialLayer::PlaceSet> sets;
+    for (size_t i = 0; i < worldPoints.size() && i < texts.size(); ++i)
+    {
+        MaterialLayer::Place place = {glm::vec2(worldPoints[i].x, -worldPoints[i].y) * MapScale, 0, 0, 0};
+        const auto starts = [&](const char* kind) { return texts[i].compare(0, std::char_traits<char>::length(kind), kind) == 0; };
+        // The object it is in, on the very spot: a special chest (the nearest: some stand together), the shrine, or the
+        // quest of that name
+        float nearest = 5.0f * MapScale;
+        for (const MapEntry& entry : entries)
+        {
+            const bool same = (starts("Chest") && entry.type == Data::ObjectType::SpecialChest) ||
+                              (starts("Shrine chest") && entry.type == Data::ObjectType::Shrine) ||
+                              (starts("Quest") && entry.type == Data::ObjectType::Quest && !entry.name->empty() &&
+                               texts[i].size() > entry.name->size() &&
+                               texts[i].compare(texts[i].size() - entry.name->size(), entry.name->size(), *entry.name) == 0);
+            const float distance = glm::distance(entry.position, place.at);
+            if (!same || distance > nearest)
+                continue;
+            nearest = distance;
+            place.type = static_cast<int>(entry.type);
+            place.hash = entry.hash;
+        }
+        sets.push_back({name, std::string(), texts[i], {place}});
+    }
+    std::stable_sort(sets.begin(), sets.end(), [&](const MaterialLayer::PlaceSet& a, const MaterialLayer::PlaceSet& b) {
+        return glm::distance(a.places[0].at, from) < glm::distance(b.places[0].at, from);
+    });
+    if (!MaterialLayer::ShowPlaces(sets, {picture}, 0, true, from))
+        return;
+    BeginTrip();
+    m_Legend->m_IsOpen = false;
+    s_NextMissingActive = false;
+    GoToMaterial(true);
+}
+
+void Map::ShowBosses(const std::vector<Boss>& bosses, int first)
+{
+    std::vector<std::string> pictures;
+    std::vector<MaterialLayer::PlaceSet> sets;
+    MaterialLayer::PlaceSet all = {"Missing mini-bosses", std::string(), "Never defeated", {}};
+    int shown = -1;
+    for (size_t i = 0; i < bosses.size(); ++i)
+    {
+        const bool lynel = MiniBosses::IsLynel(bosses[i].actor);
+        const int picture = static_cast<int>(pictures.size());
+        pictures.push_back(bosses[i].picture);
+        MaterialLayer::PlaceSet set = {bosses[i].name, bosses[i].amount, lynel ? "Alive now" : "Never defeated", {}};
+        for (const MiniBosses::Place& place : MiniBosses::Places(bosses[i].actor))
+            set.places.push_back({place.at, picture, static_cast<int>(place.type), place.hash});
+        if (set.places.empty())
+            continue;
+        if (!lynel)
+            all.places.insert(all.places.end(), set.places.begin(), set.places.end());
+        if (static_cast<int>(i) == first)
+            shown = static_cast<int>(sets.size());
+        sets.push_back(set);
+    }
+    // All of them first
+    if (!all.places.empty())
+    {
+        sets.insert(sets.begin(), all);
+        ++shown;
+    }
+    if (!MaterialLayer::ShowPlaces(sets, pictures, std::max(0, shown), false,
+                                   HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition))
+        return;
+    BeginTrip();
     CloseInfoPanels();
     m_Legend->m_IsOpen = false;
     s_NextMissingActive = false;
-    m_TargetCameraPosition = target;
-    m_CursorPosition = target;
-    m_HasTargetCameraPosition = true;
-    m_CursorFollowsTarget = true;
-    m_Zoom = std::max(m_Zoom, 2.0f); // a town at a glance
-    if (best < labels.size())
-        Ui::Toast(labels[best]);
+    GoToMaterial(true);
 }
+
+bool Map::TakeTripBack()
+{
+    const bool back = s_Trip.back;
+    s_Trip.back = false;
+    return back;
+}
+
+void Map::ForgetTrip()
+{
+    s_Trip.on = s_Trip.back = false;
+    if (!MaterialLayer::OverMap())
+        return;
+    MaterialLayer::Close();
+    if (s_HasPlaceCard && IsOpenCard(s_PlaceCard))
+        CloseInfoPanels();
+}
+#endif
 
 void Map::CloseInfoPanels()
 {

@@ -115,6 +115,13 @@ python3 tests/test_data_mapping.py
 # The Dishes search and the Sell plan on a small made-up cook-data.txt (no game files), against values worked out by hand.
 "$compiler" -std=c++14 -Wall -Wextra -pedantic -ffp-contract=off "${sanitizers[@]}" -Icompendium/source compendium/tests/test_search_sale.cpp compendium/source/Cook.cpp compendium/source/CookData.cpp compendium/source/Search.cpp compendium/source/Sale.cpp -o /tmp/test_search_sale
 /tmp/test_search_sale compendium/tests/made-up-cook-data.txt
+# The dishes never made, on the same made-up file; with COOK_DATA and LIVE_SAVE, on the real ones too.
+"$compiler" -std=c++14 -Wall -Wextra -pedantic -ffp-contract=off "${sanitizers[@]}" -Icompendium/source compendium/tests/test_new_dishes.cpp compendium/source/NewDishes.cpp compendium/source/Cook.cpp compendium/source/CookData.cpp compendium/source/SaveFile.cpp compendium/source/Search.cpp -o /tmp/test_new_dishes
+if [[ -n "${COOK_DATA:-}" && -n "${LIVE_SAVE:-}" ]]; then
+  /tmp/test_new_dishes compendium/tests/made-up-cook-data.txt "$COOK_DATA" "$LIVE_SAVE"
+else
+  /tmp/test_new_dishes compendium/tests/made-up-cook-data.txt
+fi
 # Cooking app: needs cook-data.txt, made from the game's files (compendium/tools/gen_cook_data.py), so it is skipped
 # without COOK_DATA. COOK_CASES: dishes read from the game's screen (compendium/tests/savage13_cases.py).
 "$compiler" -std=c++14 -Wall -Wextra -pedantic -ffp-contract=off "${sanitizers[@]}" -Icompendium/source compendium/tests/test_cook.cpp compendium/source/Cook.cpp compendium/source/CookData.cpp compendium/source/SaveFile.cpp compendium/source/Search.cpp compendium/source/Sale.cpp compendium/source/Level.cpp -o /tmp/test_cook

@@ -28,6 +28,10 @@
 #include "SwitchStyle.h"
 
 #include "Cook.h"
+#include "NewDishes.h"
+#ifdef BOTW_COMPANION
+#include "../../source/MiniBosses.h"
+#endif
 #include "CookData.h"
 #include "CompendiumSection.h"
 #ifdef BOTW_COMPANION
@@ -100,9 +104,10 @@ namespace
     glm::vec3 g_mapDot(0.0f);
     bool g_mapHasDot = false;
 #ifdef BOTW_COMPANION
-    // A on a piece of the armor view: the places where it is got, for the map (CompendiumSection::TakeMapRequest)
-    std::vector<glm::vec2> g_placeRequest;
-    std::vector<std::string> g_placeLabels;
+    // A on a piece of the Armor tab: the places where it is got, for the map (CompendiumSection::TakeArmorRequest)
+    CompendiumSection::ArmorRequest g_armorRequest;
+    // A or Y on EXP: the mini-bosses with places left (CompendiumSection::TakeBossRequest)
+    CompendiumSection::BossRequest g_bossRequest;
     // A on a material of the Reserve: where it is found (CompendiumSection::TakeMaterialRequest)
     CompendiumSection::MaterialRequest g_materialRequest;
     // Y there: every material missing (CompendiumSection::TakeAreasRequest)
@@ -263,6 +268,7 @@ namespace
         Effect,  // the strongest dish with the effect
         Hearts,  // the cheapest that heals all but one heart, and the cheapest yellow-heart dish
         Stamina, // the cheapest that refills every wheel
+        New,     // the dishes never made that can be made now (0.2.17)
     };
 
     struct Goal
@@ -274,6 +280,7 @@ namespace
         SearchResult result;
         TargetResult target;
         TargetResult hearty;
+        std::vector<FoundDish> fresh = {}; // New
     };
 
     struct MaterialRow
@@ -318,6 +325,7 @@ namespace
         bool loading = true;           // the save is still being read
         bool computing = false;        // X or Y was pressed: the dishes are cooked again after this frame
         std::string error;
+        DishCount dishCount; // made, of all the dishes there are
         int evaluated = 0; // combinations cooked by the last Compute (0: its stock was cooked before)
         // The dishes of each stock already cooked (0.2.12): Y on the Sell leaves the stock as it is, and X and Y go
         // back and forth between at most three, so the dishes are cooked once for each.
@@ -481,6 +489,7 @@ namespace
         case GoalKind::Effect: return g.result.found ? &g.result.best : nullptr;
         case GoalKind::Hearts: return g.target.found ? &g.target.dish : g.hearty.found ? &g.hearty.dish : nullptr;
         case GoalKind::Stamina: return g.target.found ? &g.target.dish : nullptr;
+        case GoalKind::New: break; // nothing kept out of the sale for them
         }
         return nullptr;
     }
@@ -544,6 +553,9 @@ namespace
                 case GoalKind::Stamina:
                     g.target = FindCheapestReaching(*app.cook, stock.data(), n, GutsRecover, StaminaTarget(app));
                     app.evaluated += g.target.evaluated;
+                    break;
+                case GoalKind::New:
+                    g.fresh = FindNewDishes(*app.cook, app.save, stock.data(), n, app.evaluated);
                     break;
                 }
             }
@@ -667,6 +679,8 @@ namespace
                 Log("No level tables:", std::string(levelError));
         }
         app.sale.reset(new SalePlan());
+        app.dishCount = CountDishes(*app.cook, app.save);
+        Log("Dishes made: " + std::to_string(app.dishCount.made) + " of " + std::to_string(app.dishCount.all));
 
         app.goals = {
             {"Mighty", "attack up", AttackUp, GoalKind::Effect, {}, {}, {}},
@@ -681,6 +695,7 @@ namespace
             {"Enduring", "extra stamina", ExGutsMaxUp, GoalKind::Effect, {}, {}, {}},
             {"Energizing", "refill your stamina", GutsRecover, GoalKind::Stamina, {}, {}, {}},
             {"Full heal", "heal your hearts", EffectNone, GoalKind::Hearts, {}, {}, {}},
+            {"New dishes", "never made", EffectNone, GoalKind::New, {}, {}, {}},
         };
 
         // Reserve rows: every material by name, alphabetically.
@@ -916,6 +931,8 @@ namespace
 #ifdef BOTW_COMPANION
     bool ReserveOnMap(const App& app);
     bool ReserveHasAreas(const App& app);
+    bool ExpOnMap(const App& app);
+    bool ExpHasMissing(const App& app);
 #endif
 
     // What the buttons do right now: only the ones that do something on this tab and on the selected row.
@@ -952,6 +969,10 @@ namespace
                 hints.push_back({"A", "show on map", 3});
             if (app.tab == 1 && ReserveHasAreas(app))
                 hints.push_back({"Y", "best areas", 3});
+            if (app.tab == 3 && ExpOnMap(app))
+                hints.push_back({"A", "show on map", 3});
+            if (app.tab == 3 && ExpHasMissing(app))
+                hints.push_back({"Y", "missing mini-bosses", 3});
             if (app.loaded.gameRunning)
                 hints.push_back({"-", "sync", 1}); // as on the map: only with the game running behind the app
 #else
@@ -1168,6 +1189,15 @@ namespace
         char name[96];
         DishName(*app.cook, d.result, name, sizeof(name));
         Text(Fit(title, SmallText, width), x, top, SmallText, Accent);
+        if (NeverMade(*app.cook, app.save, d.result.actor)) // 0.2.17
+        {
+            const std::string mark = "NEVER MADE";
+            const float w = Width(mark, SmallText) + 18, after = x + Width(Fit(title, SmallText, width), SmallText) + 12;
+            const bool beside = after + w <= x + width;
+            const float left = beside ? after : x + width - w, y = beside ? top - 17 : top + 150;
+            RoundRect(left, y, w, 23, 11.5f, glm::vec4(Gold, 0.18f));
+            Text(mark, left + 9, y + 17, SmallText, Gold);
+        }
         float nameScale = 0.54f;
         const std::vector<std::string> nameLines = NameLines(name, width, nameScale);
         float y = top + 34;
@@ -1253,6 +1283,9 @@ namespace
         case GoalKind::Stamina:
             found = g.target.found;
             return found ? Strength(g.target.dish.result) : nothing;
+        case GoalKind::New:
+            found = !g.fresh.empty();
+            return found ? std::to_string(g.fresh.size()) + " to cook" : nothing;
         }
         found = false;
         return "";
@@ -1298,6 +1331,7 @@ namespace
                                  "cheapest"});
             break;
         }
+        case GoalKind::New: break; // a list of its own (DrawNewDishes)
         }
         return shown;
     }
@@ -1318,9 +1352,57 @@ namespace
         return ScreenW - DishListW(app) - 80 >= 640;
     }
 
+    // The dishes never made: a line each, the picture, the name and what goes in the pot, as many as fit on a page.
+    const float NewDishH = 58.0f;
+
+    int NewDishesOnPage()
+    {
+        return std::max(1, static_cast<int>((ScreenH - FooterH - 8 - (HeaderH + 12 + 30 + 18)) / NewDishH));
+    }
+
+    int NewDishPages(const App& app)
+    {
+        const int dishes = static_cast<int>(app.goals[app.cursor[0]].fresh.size());
+        return (dishes + NewDishesOnPage() - 1) / NewDishesOnPage();
+    }
+
+    void DrawNewDishes(const App& app, const Goal& g, float x, float top, float width)
+    {
+        const int onPage = NewDishesOnPage(), pages = NewDishPages(app);
+        const int page = std::min(app.dishPage, std::max(0, pages - 1));
+        for (int row = 0; row < onPage && page * onPage + row < static_cast<int>(g.fresh.size()); row++)
+        {
+            const FoundDish& d = g.fresh[page * onPage + row];
+            const float y = top + row * NewDishH;
+            const Actor* dish = app.cook->FindActor(d.result.actor);
+            Icons::Dish(DishPicture(app, d.result), x, y + 3, NewDishH - 10);
+            std::string what;
+            float icons = x + width;
+            const std::vector<Part> parts = Parts(d.items, d.itemCount);
+            for (const Part& p : parts)
+                what += (what.empty() ? "" : ", ") + (p.count > 1 ? std::to_string(p.count) + "x " : std::string()) +
+                        NameOf(app, p.item);
+            for (size_t i = parts.size(); i-- > 0;)
+                for (int k = 0; k < parts[i].count; k++)
+                {
+                    icons -= 32;
+                    Icons::Item(ActorName(app, parts[i].item), icons, y + 11, 30);
+                }
+            const float textX = x + NewDishH + 4, room = icons - 16 - textX;
+            Text(Fit(dish && dish->display[0] ? dish->display : "?", 0.40f, room), textX, y + 23, 0.40f, TextColor);
+            Text(Fit(what, SmallText, room), textX, y + 45, SmallText, TextDim);
+            if (row > 0)
+                Rect(x, y - 2, width, 1, Hairline);
+        }
+    }
+
     std::string DishToggleHint(const App& app)
     {
-        if (app.goals.empty() || TwoDishColumns(app))
+        if (app.goals.empty())
+            return "";
+        if (app.goals[app.cursor[0]].kind == GoalKind::New)
+            return NewDishPages(app) > 1 ? "next page" : "";
+        if (TwoDishColumns(app))
             return "";
         const std::vector<ShownDish> shown = ShownDishes(app, app.goals[app.cursor[0]]);
         if (shown.size() < 2)
@@ -1344,8 +1426,11 @@ namespace
             const float y = top + i * rowH;
             if (static_cast<int>(i) == app.cursor[0])
                 SelectedRow(12, y, listW - 24, rowH - 4, 8, PanelColor);
-            Icons::Ui(g.kind == GoalKind::Hearts ? "heart" : (g.effect == LifeMaxUp ? "heart" : EffectIcon(g.effect)), 18,
-                      y + (rowH - 4 - icon) / 2, icon, EffectTint(g.kind == GoalKind::Hearts ? EffectNone : g.effect));
+            if (g.kind == GoalKind::New)
+                Icons::Dish("Item_Cook_A_01", 18, y + (rowH - 4 - icon) / 2, icon);
+            else
+                Icons::Ui(g.kind == GoalKind::Hearts ? "heart" : (g.effect == LifeMaxUp ? "heart" : EffectIcon(g.effect)), 18,
+                          y + (rowH - 4 - icon) / 2, icon, EffectTint(g.kind == GoalKind::Hearts ? EffectNone : g.effect));
             const float baseline = y + (rowH - 4) / 2 + 7;
             Text(g.label, 24 + icon, baseline, 0.44f, TextColor);
             bool found = false;
@@ -1357,7 +1442,14 @@ namespace
         const float x = listW + 40;
         const float width = ScreenW - x - 40;
         float y = top + 30;
-        const std::string heading = std::string(g.label) + " (" + g.detail + ")";
+        std::string heading = std::string(g.label) + " (" + g.detail + ")";
+        if (g.kind == GoalKind::New)
+        {
+            heading = "Made: " + std::to_string(app.dishCount.made) + " of " + std::to_string(app.dishCount.all) + " dishes";
+            if (NewDishPages(app) > 1)
+                heading += "   page " + std::to_string(std::min(app.dishPage, NewDishPages(app) - 1) + 1) + " of " +
+                           std::to_string(NewDishPages(app));
+        }
         Text(Fit(heading, 0.40f, width), x, y, 0.40f, TextDim);
         if (app.wholePouch)
         {
@@ -1376,7 +1468,9 @@ namespace
                                                         "counting the other needs."
                                                       : "Nothing free makes this. Y searches the whole pouch.";
         const std::vector<ShownDish> shown = ShownDishes(app, g);
-        if (shown.empty())
+        if (!g.fresh.empty())
+            DrawNewDishes(app, g, x, y + 18, width);
+        else if (shown.empty())
             Text(nothing, x, y + 50, 0.42f, TextColor, ALIGN_LEFT, width);
         else if (TwoDishColumns(app))
             DrawDishes(app, shown, x, y + 42, width);
@@ -2032,19 +2126,18 @@ namespace
     }
 
 #ifdef BOTW_COMPANION
-    // A: the map, at the place nearest Link where the piece is got (Map::ShowPlace picks it), with the source in a toast.
+    // A: the map, at the place nearest Link where the piece is got (Map::ShowArmor picks it).
     void ArmorShowOnMap(const App& app)
     {
         const ArmorPiece* p = SelectedArmor(app);
         if (!ArmorOnMap(app))
             return;
-        g_placeRequest.clear();
-        g_placeLabels.clear();
+        g_armorRequest = {NameOf(app, p->hash), Icons::ItemPath(p->levels[0]->name), {}, {}};
         for (const ArmorSource* s : ArmorSourcesOf(app, *p))
             for (int k = 0; SourceNow(*p, *s) && k < s->pointCount; k++)
             {
-                g_placeRequest.push_back(glm::vec2(s->x[k], s->z[k]));
-                g_placeLabels.push_back(std::string(NameOf(app, p->hash)) + ": " + s->text);
+                g_armorRequest.points.push_back(glm::vec2(s->x[k], s->z[k]));
+                g_armorRequest.texts.push_back(s->text);
             }
     }
 #endif
@@ -2520,6 +2613,49 @@ namespace
         ScrollBar(y, visibleRows * step - 8, tileRows, visibleRows, scroll);
     }
 
+#ifdef BOTW_COMPANION
+    // The actor of the enemy selected on EXP
+    std::string ExpSelected(const App& app)
+    {
+        const int i = app.cursor[3];
+        return app.level && i >= 0 && i < static_cast<int>(app.levelRows.size())
+                   ? app.level->flags[app.levelRows[i].index].actor : "";
+    }
+
+    // Whether the enemy selected has places left on the map, and whether a mini-boss does at all
+    bool ExpOnMap(const App& app)
+    {
+        return MiniBosses::Count(ExpSelected(app)) > 0;
+    }
+
+    bool ExpHasMissing(const App& app)
+    {
+        for (const LevelRow& row : app.levelRows)
+            if (!MiniBosses::IsLynel(app.level->flags[row.index].actor) &&
+                MiniBosses::Count(app.level->flags[row.index].actor) > 0)
+                return true;
+        return false;
+    }
+
+    // Every enemy with places left, in the order of the tiles, for the map; the one selected first, or all together
+    CompendiumSection::BossRequest ExpBosses(const App& app, bool selected)
+    {
+        CompendiumSection::BossRequest request;
+        for (const LevelRow& row : app.levelRows)
+        {
+            const LevelFlag& f = app.level->flags[row.index];
+            if (MiniBosses::Count(f.actor) == 0)
+                continue;
+            if (selected && ExpSelected(app) == f.actor)
+                request.first = static_cast<int>(request.bosses.size());
+            request.bosses.push_back({f.actor, NameOf(app, Crc32(f.actor)),
+                                      std::to_string(app.levelPlan->flags[row.index].kills) + "/" + std::to_string(f.max),
+                                      Icons::EnemyPath(f.actor)});
+        }
+        return request;
+    }
+#endif
+
     void Message(const std::string& text, const glm::vec3& color)
     {
         Text(text, 80, 300, 0.48f, color, ALIGN_LEFT, ScreenW - 160);
@@ -2653,7 +2789,7 @@ namespace
         if (app.tab == 0 && app.cursor[0] != effectBefore)
             app.dishPage = 0;
         if ((down & HidNpadButton_A) && app.tab == 0 && !DishToggleHint(app).empty())
-            app.dishPage = app.dishPage ? 0 : 1;
+            app.dishPage = (app.dishPage + 1) % (app.goals[app.cursor[0]].kind == GoalKind::New ? NewDishPages(app) : 2);
         // X and Y change what counts as free: the dishes and the sale are computed again, after a frame that says so.
 #ifdef BOTW_COMPANION
         // The Armor tab (0.2.3): ZL/ZR change the group shown; A shows on the map where the selected piece is got.
@@ -2672,6 +2808,10 @@ namespace
             ReserveShowOnMap(app); // 0.2.15
         if ((down & HidNpadButton_Y) && app.tab == 1 && app.plan)
             g_areasRequest = ReserveMissing(app); // 0.2.16
+        if ((down & HidNpadButton_A) && app.tab == 3 && ExpOnMap(app))
+            g_bossRequest = ExpBosses(app, true); // 0.2.17
+        else if ((down & HidNpadButton_Y) && app.tab == 3 && ExpHasMissing(app))
+            g_bossRequest = ExpBosses(app, false);
         if ((down & HidNpadButton_X) && app.tab != 3 && app.tab != 4 && app.tab != 2)
         {
 #else
@@ -2918,14 +3058,21 @@ float CompendiumSection::HeaderHeight()
     return (HeaderH + 1.0f) * Zoom;
 }
 
-bool CompendiumSection::TakeMapRequest(std::vector<glm::vec2>& worldPoints, std::vector<std::string>& labels)
+bool CompendiumSection::TakeArmorRequest(ArmorRequest& request)
 {
-    if (g_placeRequest.empty())
+    if (g_armorRequest.points.empty())
         return false;
-    worldPoints.swap(g_placeRequest);
-    labels.swap(g_placeLabels);
-    g_placeRequest.clear();
-    g_placeLabels.clear();
+    request = g_armorRequest;
+    g_armorRequest = ArmorRequest();
+    return true;
+}
+
+bool CompendiumSection::TakeBossRequest(BossRequest& request)
+{
+    if (g_bossRequest.bosses.empty())
+        return false;
+    request = g_bossRequest;
+    g_bossRequest = BossRequest();
     return true;
 }
 

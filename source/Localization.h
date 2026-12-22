@@ -165,6 +165,8 @@ namespace Localization
         HintNextArea,
         HintSource,
         HintFullMap,
+        HintNextPlace,
+        HintType,
         Count
     };
 

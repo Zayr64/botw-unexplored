@@ -134,12 +134,14 @@ namespace Icons
 
     void Enemy(const std::string& actor, float x, float top, float size)
     {
+        Queue(EnemyPath(actor), x, top, size, glm::vec4(1.0f));
+    }
+
+    std::string EnemyPath(const std::string& actor)
+    {
         // The model render (png, from Zelda Wiki) when there is one, else the Compendium photo (jpg, from the game).
         const std::string model = std::string(Folder) + "enemies/" + actor + ".png";
-        if (s_ready && Get(model))
-            Queue(model, x, top, size, glm::vec4(1.0f));
-        else
-            Queue(std::string(Folder) + "enemies/" + actor + ".jpg", x, top, size, glm::vec4(1.0f));
+        return s_ready && Get(model) ? model : std::string(Folder) + "enemies/" + actor + ".jpg";
     }
 
     void Dish(const std::string& actor, float x, float top, float size)

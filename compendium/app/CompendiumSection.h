@@ -44,9 +44,32 @@ namespace CompendiumSection
     // The height of the header on the screen, in pixels: the map's panels start under it.
     float HeaderHeight();
 
-    // A on a piece of the Reserve's armor view (0.2.2): the places (world x, z) where it is got and what each is, for the
-    // map to show the one nearest Link. True once per press.
-    bool TakeMapRequest(std::vector<glm::vec2>& worldPoints, std::vector<std::string>& labels);
+    // A on a piece of the Armor tab (0.2.2): the places (world x, z) where it is got and what each is ("Chest · Lake
+    // Tower"), for the map to show the one nearest Link. True once per press.
+    struct ArmorRequest
+    {
+        std::string name;
+        std::string picture; // the path of its icon
+        std::vector<glm::vec2> points;
+        std::vector<std::string> texts;
+    };
+    bool TakeArmorRequest(ArmorRequest& request);
+
+    // A on a mini-boss of EXP, or Y there for all of them (0.2.17): the ones with places left on the map, in the order
+    // of the tab, and the one to show first (-1: all). True once per press.
+    struct BossRequest
+    {
+        struct Boss
+        {
+            std::string actor;
+            std::string name;
+            std::string amount;  // "7/10" kills
+            std::string picture; // the path of its picture
+        };
+        std::vector<Boss> bosses;
+        int first = -1;
+    };
+    bool TakeBossRequest(BossRequest& request);
 
     // A on a material of the Reserve (0.2.15): the material, for the map to show where it is found. True once per press.
     struct MaterialRequest

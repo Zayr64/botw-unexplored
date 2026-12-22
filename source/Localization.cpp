@@ -161,6 +161,8 @@ namespace
         "Next area", // HintNextArea
         "Source", // HintSource
         "Whole map", // HintFullMap
+        "Next place", // HintNextPlace
+        "Type", // HintType
     };
 
     static_assert(sizeof(english) / sizeof(english[0]) == static_cast<size_t>(Localization::Text::Count), "English strings are incomplete");

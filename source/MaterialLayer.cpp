@@ -62,6 +62,10 @@ namespace
     std::vector<AreaMark> s_AreaMarks;
     int s_Area = 0, s_AreaMaterials = 0; // the area shown; how many of the materials have one
 
+    // The places of its own (0.2.17); their pictures are in s_Pictures, the set shown is s_Source and the place s_Stop
+    std::vector<MaterialLayer::PlaceSet> s_Sets;
+    bool s_OverMap = false;
+
     glm::vec2 OnMap(const Data::PlacePoint& p)
     {
         return glm::vec2(p.x, -p.z) * UnitsPerMetre;
@@ -226,6 +230,13 @@ namespace
         s_AreaMarks.clear();
         s_MarksStep = NoStep;
         s_Area = 0;
+        s_Sets.clear();
+        s_OverMap = false;
+    }
+
+    const std::vector<MaterialLayer::Place>& SetPlaces()
+    {
+        return s_Sets[static_cast<size_t>(s_Source)].places;
     }
 
     // The map to the area of s_Area, with the pictures of what it has.
@@ -379,9 +390,39 @@ namespace
         Map::m_Font.m_ViewMatrix = view;
     }
 
+    // The places of its own: over the map's icons a pin that leaves what is under it in sight, else a disc on the place.
+    void RenderPlaces()
+    {
+        constexpr float PinHeight = 40.0f, PlacePicture = 36.0f;
+        const float raised = s_OverMap ? PinHeight : 0.0f;
+        std::vector<const MaterialLayer::Place*> seen; // the current one last, over the others
+        const MaterialLayer::Place* const current = MaterialLayer::CurrentPlace();
+        for (size_t set = 0; set < s_Sets.size(); ++set)
+            if (s_OverMap || static_cast<int>(set) == s_Source)
+                for (const MaterialLayer::Place& place : s_Sets[set].places)
+                    if (&place != current && Map::IsInView(place.at, (40.0f + raised) / Map::m_Zoom))
+                        seen.push_back(&place);
+        seen.push_back(current);
+        for (const MaterialLayer::Place* place : seen)
+        {
+            const glm::vec2 at = Map::MapToScreen(place->at), disc = at + glm::vec2(0.0f, raised);
+            const glm::vec4 edge = place == current ? glm::vec4(Ui::Colors::Gold, 1.0f) : glm::vec4(Ui::Colors::Accent, 0.9f);
+            if (s_OverMap)
+            {
+                Ui::Shapes().AddRect(at.x - 1.5f, at.y, at.x + 1.5f, disc.y - DiscRadius, edge);
+                Ui::Shapes().AddCircle(at, 4.0f, edge);
+            }
+            Ui::Shapes().AddCircle(disc, DiscRadius + (place == current ? 3.0f : 1.5f), edge);
+            Ui::Shapes().AddCircle(disc, DiscRadius, glm::vec4(0.04f, 0.07f, 0.09f, 1.0f));
+            Ui::FlushShapes(Map::m_ProjectionMatrix); // each with its picture: near ones cover each other whole
+            DrawPicture(place->picture, place->at + glm::vec2(0.0f, raised / Map::m_Zoom), PlacePicture / Map::m_Zoom,
+                        &Map::m_ProjectionMatrix, &Map::m_ViewMatrix);
+        }
+    }
+
     // The area shown and what it has: how much of each you have of what you need, and how many places. With more
     // materials than the list has room for, their pictures alone (chosen by the user, 22/12).
-    void RenderAreaPanel()
+    void RenderAreaPanel(float edge)
     {
         constexpr float Pad = 14.0f, TitleScale = 0.44f, LineScale = Ui::CardSmall;
         const Data::MaterialArea& area = s_Areas[static_cast<size_t>(s_Area)];
@@ -389,7 +430,7 @@ namespace
         const std::string distance = DistanceText(glm::distance(OnMap(area.center), s_From) / UnitsPerMetre);
         const std::string count = std::to_string(area.materials.size()) + " of " + std::to_string(s_AreaMaterials) +
                                   " missing materials";
-        const float left = Ui::Left() + 16.0f, top = Ui::Top() - 16.0f;
+        const float left = edge + 16.0f, top = Ui::Top() - 16.0f;
         const int n = static_cast<int>(area.materials.size());
         constexpr int CellColumns = 5, ListMost = 12;
         const bool grid = n > ListMost;
@@ -499,6 +540,52 @@ bool MaterialLayer::ShowsAreas()
     return !s_Areas.empty();
 }
 
+bool MaterialLayer::ShowPlaces(const std::vector<PlaceSet>& sets, const std::vector<std::string>& pictures, int first,
+                               bool overMap, const glm::vec2& from)
+{
+    for (const PlaceSet& set : sets)
+        if (set.places.empty())
+            return false;
+    if (first < 0 || first >= static_cast<int>(sets.size()))
+        return false;
+    Close();
+    s_Sets = sets;
+    s_OverMap = overMap;
+    s_SourceCount = static_cast<int>(sets.size());
+    s_Source = first;
+    s_Stop = 0;
+    s_From = from;
+    for (PlaceSet& set : s_Sets)
+        std::sort(set.places.begin(), set.places.end(), [](const Place& a, const Place& b) {
+            return glm::distance(a.at, s_From) < glm::distance(b.at, s_From);
+        });
+    for (const std::string& path : pictures)
+    {
+        s_Pictures.push_back(nullptr);
+        if (access(path.c_str(), R_OK) != 0)
+            continue;
+        s_Pictures.back() = new TexturedQuad();
+        s_Pictures.back()->Create(path);
+    }
+    return true;
+}
+
+bool MaterialLayer::OverMap()
+{
+    return s_OverMap;
+}
+
+const MaterialLayer::Place* MaterialLayer::CurrentPlace()
+{
+    return s_Sets.empty() ? nullptr : &SetPlaces()[static_cast<size_t>(s_Stop)];
+}
+
+std::string MaterialLayer::PlaceName()
+{
+    return s_Sets.empty() ? std::string()
+                          : s_Sets[static_cast<size_t>(s_Source)].name + ": " + s_Sets[static_cast<size_t>(s_Source)].label;
+}
+
 void MaterialLayer::Locate()
 {
     if (!Active())
@@ -511,6 +598,11 @@ void MaterialLayer::Locate()
     s_Marks.clear();
     s_MarksStep = NoStep;
     s_Stop = 0;
+    if (!s_Sets.empty())
+    {
+        s_Target = CurrentPlace()->at;
+        return;
+    }
     const Data::PlaceGroup& group = Group();
     if (group.kind == Data::PlaceKind::Points)
     {
@@ -555,7 +647,7 @@ void MaterialLayer::StepSource(int step)
 
 bool MaterialLayer::HasStops()
 {
-    return ShowsAreas() ? s_Areas.size() > 1 : Active() && s_Marks.size() > 1;
+    return ShowsAreas() ? s_Areas.size() > 1 : !s_Sets.empty() ? SetPlaces().size() > 1 : Active() && s_Marks.size() > 1;
 }
 
 void MaterialLayer::StepStop(int step)
@@ -569,8 +661,13 @@ void MaterialLayer::StepStop(int step)
         GoToArea();
         return;
     }
-    const int count = static_cast<int>(s_Marks.size());
+    const int count = static_cast<int>(s_Sets.empty() ? s_Marks.size() : SetPlaces().size());
     s_Stop = ((s_Stop + step) % count + count) % count;
+    if (!s_Sets.empty())
+    {
+        s_Target = CurrentPlace()->at;
+        return;
+    }
     s_Target = OnMap(s_Marks[static_cast<size_t>(s_Stop)].at);
 }
 
@@ -583,6 +680,10 @@ float MaterialLayer::ZoomFor(float current)
 {
     if (ShowsAreas())
         return AreaZoom;
+    if (s_OverMap)
+        return std::max(current, 2.0f); // a town at a glance
+    if (!s_Sets.empty())
+        return std::max(1.4f, std::min(current, 3.0f));
     return Group().kind == Data::PlaceKind::Points ? std::max(1.4f, std::min(current, 3.0f)) : std::min(current, 0.6f);
 }
 
@@ -592,6 +693,8 @@ void MaterialLayer::Render()
         return;
     if (ShowsAreas())
         RenderAreas();
+    else if (!s_Sets.empty())
+        RenderPlaces();
     else if (Group().kind == Data::PlaceKind::Route)
         RenderRoute();
     else if (Group().kind == Data::PlaceKind::Region)
@@ -600,47 +703,52 @@ void MaterialLayer::Render()
         RenderMarks();
 }
 
-void MaterialLayer::RenderPanel()
+void MaterialLayer::RenderPanel(float edge)
 {
     if (!Active())
         return;
     if (ShowsAreas())
     {
-        RenderAreaPanel();
+        RenderAreaPanel(edge);
         return;
     }
     constexpr float Pad = 12.0f, Box = 48.0f, NameScale = 0.44f, LineScale = Ui::CardSmall;
-    const Data::PlaceGroup& group = Group();
-    std::string source = group.label;
-    if (group.kind == Data::PlaceKind::Points)
-        source += "  " + Thousands(group.count);
+    const PlaceSet* const set = s_Sets.empty() ? nullptr : &s_Sets[static_cast<size_t>(s_Source)];
+    const std::string name = set ? set->name : s_Material.name, amount = set ? set->amount : s_Material.amount;
+    TexturedQuad* const picture = set ? s_Pictures[static_cast<size_t>(CurrentPlace()->picture)] : s_Picture;
+    std::string source = set ? set->label : Group().label;
+    if (set ? !s_OverMap : Group().kind == Data::PlaceKind::Points)
+        source += "  " + Thousands(set ? static_cast<int>(set->places.size()) : Group().count);
     std::string place;
-    if (!s_Marks.empty())
+    if (set || !s_Marks.empty())
     {
-        const float metres = glm::distance(OnMap(s_Marks[static_cast<size_t>(s_Stop)].at), s_From) / UnitsPerMetre;
-        const std::string distance = DistanceText(metres);
-        place = s_Marks.size() > 1 ? "Nearest " + std::to_string(s_Stop + 1) + " of " + std::to_string(s_Marks.size()) + "  " + distance
-                                   : distance;
+        const glm::vec2 at = set ? CurrentPlace()->at : OnMap(s_Marks[static_cast<size_t>(s_Stop)].at);
+        const std::string distance = DistanceText(glm::distance(at, s_From) / UnitsPerMetre);
+        // Over the map each place is a set of its own
+        const int stop = s_OverMap ? s_Source : s_Stop;
+        const int stops = s_OverMap ? s_SourceCount : static_cast<int>(set ? set->places.size() : s_Marks.size());
+        place = stops > 1 ? "Nearest " + std::to_string(stop + 1) + " of " + std::to_string(stops) + "  " + distance : distance;
     }
-    const float nameWidth = Ui::TextWidth(s_Material.name, NameScale);
-    const float amountWidth = s_Material.amount.empty() ? 0.0f : Ui::TextWidth(s_Material.amount, NameScale) + 14.0f;
+    const float nameWidth = Ui::TextWidth(name, NameScale);
+    const float amountWidth = amount.empty() ? 0.0f : Ui::TextWidth(amount, NameScale) + 14.0f;
     const float dots = s_SourceCount > 1 ? 14.0f * static_cast<float>(s_SourceCount) + 6.0f : 0.0f;
     const float inner = std::max(std::max(nameWidth + amountWidth, Ui::TextWidth(source, LineScale) + dots),
                                  Ui::TextWidth(place, LineScale));
-    const float left = Ui::Left() + 16.0f, top = Ui::Top() - 16.0f, height = place.empty() ? 72.0f : 92.0f;
+    const float left = edge + 16.0f, top = Ui::Top() - 16.0f, height = place.empty() ? 72.0f : 92.0f;
     const float textLeft = left + Pad + Box + 12.0f, right = textLeft + inner + 16.0f;
     Ui::Shapes().AddRoundedRect(left, top - height, right, top, SwitchStyle::Corner(12.0f), Ui::Colors::Bar);
-    if (s_Picture != nullptr && s_Picture->m_Texture && s_Picture->m_Texture->m_Height > 0)
+    const bool hasPicture = picture != nullptr && picture->m_Texture && picture->m_Texture->m_Height > 0;
+    if (hasPicture)
     {
-        s_Picture->m_ProjectionMatrix = Ui::Projection();
-        s_Picture->m_ViewMatrix = nullptr;
-        s_Picture->m_Scale = Box / static_cast<float>(std::max(s_Picture->m_Texture->m_Width, s_Picture->m_Texture->m_Height));
-        s_Picture->m_Position = glm::vec2(left + Pad + Box * 0.5f, top - height * 0.5f);
+        picture->m_ProjectionMatrix = Ui::Projection();
+        picture->m_ViewMatrix = nullptr;
+        picture->m_Scale = Box / static_cast<float>(std::max(picture->m_Texture->m_Width, picture->m_Texture->m_Height));
+        picture->m_Position = glm::vec2(left + Pad + Box * 0.5f, top - height * 0.5f);
     }
     float baseline = top - 29.0f;
-    Ui::Text(s_Material.name, glm::vec2(textLeft, baseline), NameScale, Ui::Colors::Text);
-    if (!s_Material.amount.empty())
-        Ui::Text(s_Material.amount, glm::vec2(textLeft + nameWidth + 14.0f, baseline), NameScale, Ui::Colors::Gold);
+    Ui::Text(name, glm::vec2(textLeft, baseline), NameScale, Ui::Colors::Text);
+    if (!amount.empty())
+        Ui::Text(amount, glm::vec2(textLeft + nameWidth + 14.0f, baseline), NameScale, Ui::Colors::Gold);
     baseline -= 26.0f;
     Ui::Text(source, glm::vec2(textLeft, baseline), LineScale, Ui::Colors::Accent);
     for (int i = 0; s_SourceCount > 1 && i < s_SourceCount; ++i) // which of the sources, as dots
@@ -650,8 +758,8 @@ void MaterialLayer::RenderPanel()
     if (!place.empty())
         Ui::Text(place, glm::vec2(textLeft, baseline - 23.0f), LineScale, Ui::Colors::TextDim);
     Ui::FlushShapes();
-    if (s_Picture != nullptr && s_Picture->m_Texture)
-        s_Picture->Render();
+    if (hasPicture)
+        picture->Render();
 }
 
 void MaterialLayer::Destroy()

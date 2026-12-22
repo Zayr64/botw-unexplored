@@ -43,13 +43,28 @@ namespace Map
     void FocusMissing(int step); // +1: next of the nearest missing objects, -1: previous
     void FocusNearestToCenter(); // the missing object nearest to the screen center
     void StepStack(int step); // the companion: +1/-1 through the icons over the one whose card is open
-    // The camera to the place (world x, z) nearest Link, with its label in a toast; for the Reserve's armor view (A).
-    void ShowPlace(const std::vector<glm::vec2>& worldPoints, const std::vector<std::string>& labels);
 #ifdef BOTW_COMPANION
+    // Where a piece of armor is got, from the Armor tab (A): pins over the map, the one nearest Link in the middle, with
+    // the card of the chest, shrine or quest there open (0.2.17). `worldPoints` are x and z, `texts` "Chest · Lake Tower".
+    void ShowArmor(const std::string& name, const std::string& picture, const std::vector<glm::vec2>& worldPoints,
+                   const std::vector<std::string>& texts);
+    // The mini-bosses never defeated and the Lynels alive now, from EXP (0.2.17), alone on the map and by type.
+    // `first`: the one of `bosses` to show; -1 for all the missing ones together.
+    struct Boss
+    {
+        std::string actor;
+        std::string name;
+        std::string amount;
+        std::string picture;
+    };
+    void ShowBosses(const std::vector<Boss>& bosses, int first);
     // The places of a material alone on the map, from the Reserve (A, 0.2.15), the nearest to Link in the middle.
     void ShowMaterial(uint32_t item, const std::string& name, const std::string& amount, const std::string& picture);
     // The areas with the most of these materials together (0.2.16)
     void ShowAreas(const std::vector<MaterialLayer::Material>& materials);
+    // All of these are a trip from a tab (0.2.17): B goes back to it, with the map as it was. True once per B.
+    bool TakeTripBack();
+    void ForgetTrip(); // the section was changed by hand: B is the map's again
 #endif
     void ClampCursorToViewport();
 

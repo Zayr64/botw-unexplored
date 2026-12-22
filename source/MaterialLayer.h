@@ -26,6 +26,28 @@ namespace MaterialLayer
     // False when none of them has a place of its own.
     bool ShowAreas(const std::vector<Material>& materials, const glm::vec2& from);
     bool ShowsAreas();
+
+    // Places of its own instead of a material's (0.2.17): the mini-bosses missing, or where a piece of armor is got.
+    struct Place
+    {
+        glm::vec2 at;  // on the map
+        int picture;   // in `pictures`
+        int type;      // the Data::ObjectType of the object whose card says more, and its hash; 0 for none
+        uint32_t hash;
+    };
+    struct PlaceSet // one of the sources ZL/ZR go through
+    {
+        std::string name;
+        std::string amount;
+        std::string label;
+        std::vector<Place> places;
+    };
+    // `overMap`: the map's icons stay, the places are pins over them, one in each set, the sets the nearest first.
+    bool ShowPlaces(const std::vector<PlaceSet>& sets, const std::vector<std::string>& pictures, int first, bool overMap,
+                    const glm::vec2& from);
+    bool OverMap();
+    const Place* CurrentPlace(); // the one the map went to; nullptr for a material or the areas
+    std::string PlaceName();     // its set's name and label: "Cap of the Wild: Chest · Forgotten Temple"
     // Finds the nearest place of the source shown, once the map's zoom is the one to show it at.
     void Locate();
     void Close();
@@ -42,7 +64,7 @@ namespace MaterialLayer
     float ZoomFor(float current);
 
     void Render();     // the places, over the map
-    void RenderPanel(); // the material and the source, at the top left
+    void RenderPanel(float left); // the material and the source, at the top, from `left`
     void Destroy();
 }
 #endif

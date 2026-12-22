@@ -277,6 +277,7 @@ int main()
     // It opens on the map (0.2.13, the user: "sempre abra no mapa"); from 0.1.7 to 0.2.12 on the section it was closed
     // on, from sdmc:/switch/botw-companion/settings.txt, which is no longer read nor written.
     int section = 0;
+    int cameFrom = 0; // the tab that sent the map somewhere
 #endif
 
     // Load settings if they exist. Legacy settings are immediately rewritten in the versioned format.
@@ -340,7 +341,12 @@ int main()
         Ui::Tick(); // the toast's clock, on every section
         const bool fullScreen = OverTheSections();
         if (!fullScreen)
+        {
+            const int before = section;
             section = CompendiumSection::Switch(section, buttonsDown);
+            if (section != before)
+                Map::ForgetTrip(); // 0.2.17: B on the map goes back to the tab only while coming from it
+        }
         // "-" reads everything again: on the map the map does it, and the tabs read when they are shown next.
         if (!fullScreen && (buttonsDown & HidNpadButton_Minus))
         {
@@ -370,17 +376,29 @@ int main()
                 CompendiumSection::Toast(toast, toastWarning);
             CompendiumSection::Frame(section, buttonsDown, padGetButtons(&pad), mapSource, mapSourceBrief, mapDot, mapHasDot);
             // A on a piece of the armor view: to the map, where it is got
-            std::vector<glm::vec2> places;
-            std::vector<std::string> placeLabels;
-            if (CompendiumSection::TakeMapRequest(places, placeLabels))
+            CompendiumSection::ArmorRequest armor;
+            if (CompendiumSection::TakeArmorRequest(armor))
             {
+                cameFrom = section;
                 section = 0;
-                Map::ShowPlace(places, placeLabels);
+                Map::ShowArmor(armor.name, armor.picture, armor.points, armor.texts);
+            }
+            // A or Y on EXP: the mini-bosses missing (0.2.17)
+            CompendiumSection::BossRequest bosses;
+            if (CompendiumSection::TakeBossRequest(bosses))
+            {
+                std::vector<Map::Boss> list;
+                for (const CompendiumSection::BossRequest::Boss& b : bosses.bosses)
+                    list.push_back({b.actor, b.name, b.amount, b.picture});
+                cameFrom = section;
+                section = 0;
+                Map::ShowBosses(list, bosses.first);
             }
             // A on a material of the Reserve: to the map, with its places alone (0.2.15)
             CompendiumSection::MaterialRequest material;
             if (CompendiumSection::TakeMaterialRequest(material))
             {
+                cameFrom = section;
                 section = 0;
                 Map::ShowMaterial(material.item, material.name, material.amount, material.picture);
             }
@@ -391,9 +409,13 @@ int main()
                 std::vector<MaterialLayer::Material> materials;
                 for (const CompendiumSection::MaterialRequest& m : missing)
                     materials.push_back({m.item, m.name, m.amount, m.picture});
+                cameFrom = section;
                 section = 0;
                 Map::ShowAreas(materials);
             }
+            // B on the map after any of these: back to the tab, where it was (0.2.17)
+            if (Map::TakeTripBack())
+                section = cameFrom;
         }
 #else
         // Update
