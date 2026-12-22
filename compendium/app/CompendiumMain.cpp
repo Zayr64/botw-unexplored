@@ -35,6 +35,7 @@
 #endif
 #include "Icons.h"
 #ifdef BOTW_COMPANION
+#include "MaterialAreas.h"
 #include "MaterialPlaces.h"
 #endif
 #include "Reserve.h"
@@ -104,6 +105,8 @@ namespace
     std::vector<std::string> g_placeLabels;
     // A on a material of the Reserve: where it is found (CompendiumSection::TakeMaterialRequest)
     CompendiumSection::MaterialRequest g_materialRequest;
+    // Y there: every material missing (CompendiumSection::TakeAreasRequest)
+    std::vector<CompendiumSection::MaterialRequest> g_areasRequest;
     // The map's toast over the tab of this frame (CompendiumSection::Toast)
     std::string g_toast;
     bool g_toastWarning = false;
@@ -912,6 +915,7 @@ namespace
     bool ArmorOnMap(const App& app);
 #ifdef BOTW_COMPANION
     bool ReserveOnMap(const App& app);
+    bool ReserveHasAreas(const App& app);
 #endif
 
     // What the buttons do right now: only the ones that do something on this tab and on the selected row.
@@ -946,6 +950,8 @@ namespace
                 hints.push_back({"X", "other needs", 3, app.countHidden ? 1 : 0});
             if (app.tab == 1 && ReserveOnMap(app))
                 hints.push_back({"A", "show on map", 3});
+            if (app.tab == 1 && ReserveHasAreas(app))
+                hints.push_back({"Y", "best areas", 3});
             if (app.loaded.gameRunning)
                 hints.push_back({"-", "sync", 1}); // as on the map: only with the game running behind the app
 #else
@@ -1659,17 +1665,46 @@ namespace
                Data::SourcesOf(app.plan->materials[app.rows[items[app.cursor[1]].row].index].item, first) > 0;
     }
 
+    CompendiumSection::MaterialRequest MapRequest(const App& app, const ReserveItem& it)
+    {
+        const uint32_t item = app.plan->materials[app.rows[it.row].index].item;
+        return {item, app.rows[it.row].name, GoalText(it, GoalOf(app, it), false), Icons::ItemPath(ActorName(app, item))};
+    }
+
+    // Whether a material is missing and has a place of its own, for the areas of Y
+    bool InAreas(const App& app, const ReserveItem& it)
+    {
+        const Data::MaterialSource* first = nullptr;
+        const int sources = it.group < 2 ? Data::SourcesOf(app.plan->materials[app.rows[it.row].index].item, first) : 0;
+        for (int i = 0; i < sources; i++)
+            if (Data::CountsForAreas(Data::PlaceGroups[first[i].group]))
+                return true;
+        return false;
+    }
+
+    bool ReserveHasAreas(const App& app)
+    {
+        const std::vector<ReserveItem> items = ReserveItems(app);
+        return std::any_of(items.begin(), items.end(), [&](const ReserveItem& it) { return InAreas(app, it); });
+    }
+
+    // Y (0.2.16): the map, with the areas that have the most of the materials missing: those of the upgrades first, and
+    // the others while X counts them. Empty when none of them has a place of its own.
+    std::vector<CompendiumSection::MaterialRequest> ReserveMissing(const App& app)
+    {
+        std::vector<CompendiumSection::MaterialRequest> missing;
+        for (const ReserveItem& it : ReserveItems(app))
+            if (InAreas(app, it))
+                missing.push_back(MapRequest(app, it));
+        return missing;
+    }
+
     // A: the map, with the places of the material alone.
     void ReserveShowOnMap(const App& app)
     {
         if (!ReserveOnMap(app))
             return;
-        const ReserveItem it = ReserveItems(app)[app.cursor[1]];
-        const uint32_t item = app.plan->materials[app.rows[it.row].index].item;
-        g_materialRequest.item = item;
-        g_materialRequest.name = app.rows[it.row].name;
-        g_materialRequest.amount = GoalText(it, GoalOf(app, it), false);
-        g_materialRequest.picture = Icons::ItemPath(ActorName(app, item));
+        g_materialRequest = MapRequest(app, ReserveItems(app)[app.cursor[1]]);
     }
 #endif
 
@@ -2635,6 +2670,8 @@ namespace
             ArmorShowOnMap(app);
         if ((down & HidNpadButton_A) && app.tab == 1 && app.plan)
             ReserveShowOnMap(app); // 0.2.15
+        if ((down & HidNpadButton_Y) && app.tab == 1 && app.plan)
+            g_areasRequest = ReserveMissing(app); // 0.2.16
         if ((down & HidNpadButton_X) && app.tab != 3 && app.tab != 4 && app.tab != 2)
         {
 #else
@@ -2898,6 +2935,15 @@ bool CompendiumSection::TakeMaterialRequest(MaterialRequest& request)
         return false;
     request = g_materialRequest;
     g_materialRequest = MaterialRequest();
+    return true;
+}
+
+bool CompendiumSection::TakeAreasRequest(std::vector<MaterialRequest>& materials)
+{
+    if (g_areasRequest.empty())
+        return false;
+    materials.swap(g_areasRequest);
+    g_areasRequest.clear();
     return true;
 }
 #else

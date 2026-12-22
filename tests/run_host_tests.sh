@@ -83,6 +83,10 @@ fi
 /tmp/test_hinox_weapons
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_material_places.cpp source/MaterialPlaces.cpp source/MaterialPlacesData.cpp -o /tmp/test_material_places
 /tmp/test_material_places
+"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_material_areas.cpp source/MaterialAreas.cpp source/MaterialPlaces.cpp source/MaterialPlacesData.cpp -o /tmp/test_material_areas
+/tmp/test_material_areas
+"$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_hidden_shrines.cpp source/HiddenShrineData.cpp source/QuestMap.cpp source/ProgressData.cpp source/ShrineFlags.cpp -o /tmp/test_hidden_shrines
+/tmp/test_hidden_shrines
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_lynels.cpp source/LynelData.cpp source/ShrineFlags.cpp -o /tmp/test_lynels
 /tmp/test_lynels
 "$compiler" -std=c++14 -Wall -Wextra -pedantic "${sanitizers[@]}" -Isource tests/test_chests.cpp source/ChestData.cpp source/ChestOwnedData.cpp source/ChestNotesData.cpp source/ChestActorData.cpp -o /tmp/test_chests

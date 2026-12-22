@@ -4,6 +4,7 @@
 
 #include "BossTypes.h"
 #include "Graphics/ShapeBatch.h"
+#include "HiddenShrines.h"
 #include "HinoxWeapons.h"
 #include "Localization.h"
 #include "Legend.h"
@@ -272,6 +273,27 @@ void ObjectInfo::Render()
     else if (boss == Data::BossType::Stalnox && !found)
         toDo(Text::OnlyAtNight);
 #ifdef BOTW_COMPANION
+    // A shrine that is not there yet, or in ice: what brings it out, until it does (0.2.16)
+    const Data::HiddenShrine* hidden = isShrine && !found ? Data::FindHiddenShrine(m_CompletionHash) : nullptr;
+#ifdef COMPANION_LOG_CARDS
+    const bool forceNote = s_ForceNote;
+#else
+    constexpr bool forceNote = false;
+#endif
+    if (hidden != nullptr && (forceNote || !(hidden->flag != 0 && SavefileIO::IsProgressFlagSet(hidden->flag))))
+    {
+        const std::string* quest = nullptr;
+        for (const QuestMap::Entry& entry : QuestMap::Entries())
+            if (hidden->quest != 0 && entry.startHash == hidden->quest)
+                quest = &entry.name;
+        if (quest != nullptr)
+            top = Ui::Note(top, Localization::Get(Text::ShrineHiddenQuest) + *quest);
+        else
+            toDo(hidden->how == Data::HiddenHow::Ice             ? Text::ShrineIce
+                 : hidden->how == Data::HiddenHow::Torches       ? Text::ShrineHiddenTorches
+                 : hidden->how == Data::HiddenHow::LuminousStone ? Text::ShrineHiddenLuminous
+                                                                 : Text::ShrineHiddenSomeQuest);
+    }
     // The weapons hanging from a Hinox, as they are at the world's level now (0.2.14)
     const Data::HinoxNecklace* necklace = m_Type == Data::ObjectType::Hinox && !found
         ? Data::FindHinoxNecklace(m_CompletionHash) : nullptr;

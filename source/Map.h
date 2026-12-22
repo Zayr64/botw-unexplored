@@ -19,6 +19,7 @@
 #include "Lynels.h"
 #include "Walls.h"
 #include "LocationState.h"
+#include "MaterialLayer.h"
 #include "QuestMap.h"
 
 template <typename T> class MapObject;
@@ -47,6 +48,8 @@ namespace Map
 #ifdef BOTW_COMPANION
     // The places of a material alone on the map, from the Reserve (A, 0.2.15), the nearest to Link in the middle.
     void ShowMaterial(uint32_t item, const std::string& name, const std::string& amount, const std::string& picture);
+    // The areas with the most of these materials together (0.2.16)
+    void ShowAreas(const std::vector<MaterialLayer::Material>& materials);
 #endif
     void ClampCursorToViewport();
 

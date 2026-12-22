@@ -3,6 +3,7 @@
 #ifdef BOTW_COMPANION
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <glm/vec2.hpp>
 
@@ -21,6 +22,10 @@ namespace MaterialLayer
     // `from`: where the nearest places are counted from (Link, or the middle of the map shown), in map units. False when
     // the material has no place.
     bool Show(const Material& material, const glm::vec2& from);
+    // The areas that have the most of these materials together (0.2.16, Y on the Reserve; MaterialAreas.h), one at a time.
+    // False when none of them has a place of its own.
+    bool ShowAreas(const std::vector<Material>& materials, const glm::vec2& from);
+    bool ShowsAreas();
     // Finds the nearest place of the source shown, once the map's zoom is the one to show it at.
     void Locate();
     void Close();
@@ -29,11 +34,12 @@ namespace MaterialLayer
     int SourceCount();
     void StepSource(int step); // the next or previous source: deposits, taluses, shops...
 
-    bool HasStops();         // marks to go through one by one (a route or a region is seen as a whole)
-    void StepStop(int step); // the next nearest, around
-    // Where the map should look now, and the largest zoom that still shows a route or a region (0 for places).
+    bool HasStops();         // marks to go through one by one (a route or a region is seen as a whole), or areas
+    void StepStop(int step); // the next nearest, or the next area, around
+    // Where the map should look now, and at what zoom: from the one it has, one that shows the place and what is around
+    // it, the whole route or region, or the whole area.
     glm::vec2 Target();
-    float LargestZoom();
+    float ZoomFor(float current);
 
     void Render();     // the places, over the map
     void RenderPanel(); // the material and the source, at the top left

@@ -17,6 +17,7 @@
 #include "Graphics/InitGL.h"
 #include "Graphics/Font.h"
 #include "Map.h"
+#include "MaterialLayer.h"
 #include "Accounts.h"
 #include "Dialog.h"
 #include "Legend.h"
@@ -382,6 +383,16 @@ int main()
             {
                 section = 0;
                 Map::ShowMaterial(material.item, material.name, material.amount, material.picture);
+            }
+            // Y there: the areas with the most of what is missing (0.2.16)
+            std::vector<CompendiumSection::MaterialRequest> missing;
+            if (CompendiumSection::TakeAreasRequest(missing))
+            {
+                std::vector<MaterialLayer::Material> materials;
+                for (const CompendiumSection::MaterialRequest& m : missing)
+                    materials.push_back({m.item, m.name, m.amount, m.picture});
+                section = 0;
+                Map::ShowAreas(materials);
             }
         }
 #else

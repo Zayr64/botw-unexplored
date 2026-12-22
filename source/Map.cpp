@@ -510,8 +510,7 @@ namespace
     {
         if (newSource)
         {
-            const float largest = MaterialLayer::LargestZoom();
-            Map::m_Zoom = largest > 0.0f ? std::min(Map::m_Zoom, largest) : std::max(1.4f, std::min(Map::m_Zoom, 3.0f));
+            Map::m_Zoom = MaterialLayer::ZoomFor(Map::m_Zoom);
             MaterialLayer::Locate();
         }
         Map::m_TargetCameraPosition = MaterialLayer::Target();
@@ -640,7 +639,7 @@ namespace
         else if (MaterialLayer::Active())
         {
             if (MaterialLayer::HasStops())
-                add("A", Text::HintNext);
+                add("A", MaterialLayer::ShowsAreas() ? Text::HintNextArea : Text::HintNext);
             if (MaterialLayer::SourceCount() > 1)
                 add("ZL ZR", Text::HintSource, 2);
             if (HasPlayerPosition())
@@ -1932,6 +1931,16 @@ void Map::FocusNearestToCenter()
 void Map::ShowMaterial(uint32_t item, const std::string& name, const std::string& amount, const std::string& picture)
 {
     if (!MaterialLayer::Show({item, name, amount, picture}, HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition))
+        return;
+    CloseInfoPanels();
+    m_Legend->m_IsOpen = false;
+    s_NextMissingActive = false;
+    GoToMaterial(true);
+}
+
+void Map::ShowAreas(const std::vector<MaterialLayer::Material>& materials)
+{
+    if (!MaterialLayer::ShowAreas(materials, HasPlayerPosition() ? PlayerMapPosition() : m_CameraPosition))
         return;
     CloseInfoPanels();
     m_Legend->m_IsOpen = false;

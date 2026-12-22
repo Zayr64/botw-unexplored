@@ -136,6 +136,11 @@ namespace
         "After: ", // QuestAfter
         "After taking: ", // QuestAfterTaking
         "During: ", // QuestDuring
+        "Hidden. Quest: ", // ShrineHiddenQuest (its name follows)
+        "Hidden until a quest", // ShrineHiddenSomeQuest (without quests.txt)
+        "Hidden: light the torches nearby", // ShrineHiddenTorches
+        "Hidden: leave a Luminous Stone nearby", // ShrineHiddenLuminous
+        "Frozen in ice: melt it", // ShrineIce
         "Main quest", // MainQuestTitle
         "In progress", // QuestInProgress
         "No marker in the game for this step: where the quest was taken", // QuestNoMarker
@@ -153,6 +158,7 @@ namespace
         "Hero's Path off", // HeroPathOff
         "No Hero's Path to show", // HeroPathNone
         "Next nearest", // HintNext
+        "Next area", // HintNextArea
         "Source", // HintSource
         "Whole map", // HintFullMap
     };

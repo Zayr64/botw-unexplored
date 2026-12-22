@@ -57,4 +57,6 @@ namespace CompendiumSection
         std::string picture; // the path of its icon
     };
     bool TakeMaterialRequest(MaterialRequest& request);
+    // Y on the Reserve (0.2.16): every material missing, for the map to show the areas with the most of them.
+    bool TakeAreasRequest(std::vector<MaterialRequest>& materials);
 }
