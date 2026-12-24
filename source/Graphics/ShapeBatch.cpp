@@ -1,4 +1,5 @@
 #include "ShapeBatch.h"
+#include "RoundedOutline.h"
 
 #include <algorithm>
 #include <cmath>
@@ -153,17 +154,7 @@ void ShapeBatch::AddRoundedRect(float left, float bottom, float right, float top
     }
 
     const int steps = SegmentsFor(radius) / 4 + 1;
-    const glm::vec2 centers[4] = {glm::vec2(right - radius, top - radius), glm::vec2(left + radius, top - radius),
-                                  glm::vec2(left + radius, bottom + radius), glm::vec2(right - radius, bottom + radius)};
-    std::vector<glm::vec2> points;
-    points.reserve(static_cast<size_t>(steps + 1) * 4);
-    for (int corner = 0; corner < 4; ++corner)
-        for (int step = 0; step <= steps; ++step)
-        {
-            const float angle = (static_cast<float>(corner) + static_cast<float>(step) / static_cast<float>(steps)) * Pi * 0.5f;
-            points.push_back(centers[corner] + glm::vec2(std::cos(angle), std::sin(angle)) * radius);
-        }
-    AddConvexPolygon(points, color);
+    AddConvexPolygon(RoundedOutline(left, bottom, right, top, radius, steps), color);
 }
 
 void ShapeBatch::AddTriangle(const glm::vec2& a, const glm::vec2& b, const glm::vec2& c, const glm::vec4& color)
